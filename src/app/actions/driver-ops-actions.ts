@@ -335,7 +335,7 @@ export type TrailRow = {
 // No fix for longer than this = the route between the two points is unknown (app records every 10-30 s).
 const TRAIL_GAP_MS = 2 * 60 * 1000;
 // Fixes less precise than this are cell/Wi-Fi guesses that zig-zag across fields; leave them out of the route.
-const TRAIL_MAX_ACCURACY_M = 50;
+const TRAIL_MAX_ACCURACY_M = 100;
 const TRAIL_MAX_POINTS = 6000;
 
 /** GPS trail of every active driver over the last `hours` hours (for drawing driven routes on the map). */

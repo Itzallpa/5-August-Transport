@@ -258,21 +258,15 @@ export default function FleetMap({
       const sel = t.driverId === selectedId;
       const dim = selectedId !== null && !sel;
       const weight = sel ? 6 : 4;
-      leaflet.polyline(t.segments, { color: "#fff", weight: weight + 4, opacity: dim ? 0.4 : 0.9, interactive: false }).addTo(layer);
+      // One continuous line: recorded stretches, the stretches between them, and on to the truck's newest fix.
+      const parts: [number, number][][] = [...t.segments, ...t.gaps];
+      const cur = latest.get(t.driverId);
+      if (t.end && cur && cur.timestamp > t.end.t) parts.push([[t.end.lat, t.end.lng], [cur.lat, cur.lng]]);
+      leaflet.polyline(parts, { color: "#fff", weight: weight + 4, opacity: dim ? 0.4 : 0.9, interactive: false }).addTo(layer);
       const line = leaflet
-        .polyline(t.segments, { color, weight, opacity: dim ? 0.35 : 0.9, lineJoin: "round", lineCap: "round" })
+        .polyline(parts, { color, weight, opacity: dim ? 0.35 : 0.9, lineJoin: "round", lineCap: "round" })
         .addTo(layer);
       const name = esc(names.get(t.driverId) || "");
-      // Missing stretches (no GPS data) and the link to the truck's newest fix: dashed, not a driven road.
-      const dashed: [number, number][][] = [...t.gaps];
-      const cur = latest.get(t.driverId);
-      if (t.end && cur && cur.timestamp > t.end.t) dashed.push([[t.end.lat, t.end.lng], [cur.lat, cur.lng]]);
-      if (dashed.length) {
-        leaflet
-          .polyline(dashed, { color, weight: 3, opacity: dim ? 0.3 : 0.7, dashArray: "2 8", lineCap: "round" })
-          .bindTooltip(`${name} · ช่วงนี้ไม่มีสัญญาณ GPS (ไม่รู้เส้นทางจริง)`, { sticky: true })
-          .addTo(layer);
-      }
       line.bindTooltip(`${name} · เส้นทาง ${trailHours} ชม.ล่าสุด (แตะเพื่อซ่อน)`, { sticky: true });
       line.on("click", () => toggleTrail(t.driverId));
       if (t.start) {
