@@ -246,6 +246,7 @@ export default function FleetMap({
     const layer = trailLayer.current;
     layer.clearLayers();
     const names = new Map(positions.map((p) => [p.driverId, p.plateNumber || p.code]));
+    const latest = new Map(positions.map((p) => [p.driverId, p]));
     const ordered = (trailHours ? [...trails] : []).sort((a, b) => Number(a.driverId === selectedId) - Number(b.driverId === selectedId));
     for (const t of ordered) {
       if (hiddenTrails.has(t.driverId)) continue;
@@ -262,6 +263,16 @@ export default function FleetMap({
         .polyline(t.segments, { color, weight, opacity: dim ? 0.35 : 0.9, lineJoin: "round", lineCap: "round" })
         .addTo(layer);
       const name = esc(names.get(t.driverId) || "");
+      // Missing stretches (no GPS data) and the link to the truck's newest fix: dashed, not a driven road.
+      const dashed: [number, number][][] = [...t.gaps];
+      const cur = latest.get(t.driverId);
+      if (t.end && cur && cur.timestamp > t.end.t) dashed.push([[t.end.lat, t.end.lng], [cur.lat, cur.lng]]);
+      if (dashed.length) {
+        leaflet
+          .polyline(dashed, { color, weight: 3, opacity: dim ? 0.3 : 0.7, dashArray: "2 8", lineCap: "round" })
+          .bindTooltip(`${name} · ช่วงนี้ไม่มีสัญญาณ GPS (ไม่รู้เส้นทางจริง)`, { sticky: true })
+          .addTo(layer);
+      }
       line.bindTooltip(`${name} · เส้นทาง ${trailHours} ชม.ล่าสุด (แตะเพื่อซ่อน)`, { sticky: true });
       line.on("click", () => toggleTrail(t.driverId));
       if (t.start) {

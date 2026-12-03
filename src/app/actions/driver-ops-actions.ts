@@ -324,13 +324,19 @@ export async function jobTrackAction(
 
 export type TrailRow = {
   driverId: string;
-  /** Route split where the signal was lost for a while, so gaps are not drawn as straight lines. */
+  /** Continuously recorded stretches, drawn as solid lines. */
   segments: [lat: number, lng: number][][];
+  /** Stretches with no GPS data (phone asleep, no signal); drawn dashed so they don't look like a driven road. */
+  gaps: [[number, number], [number, number]][];
   start: { lat: number; lng: number; t: number } | null;
+  end: { lat: number; lng: number; t: number } | null;
 };
 
-const TRAIL_GAP_MS = 15 * 60 * 1000;
-const TRAIL_MAX_POINTS = 4000;
+// No fix for longer than this = the route between the two points is unknown (app records every 10-30 s).
+const TRAIL_GAP_MS = 2 * 60 * 1000;
+// Fixes less precise than this are cell/Wi-Fi guesses that zig-zag across fields; leave them out of the route.
+const TRAIL_MAX_ACCURACY_M = 50;
+const TRAIL_MAX_POINTS = 6000;
 
 /** GPS trail of every active driver over the last `hours` hours (for drawing driven routes on the map). */
 export async function recentTrailsAction(hours: number): Promise<Result<TrailRow[]>> {
@@ -343,7 +349,7 @@ export async function recentTrailsAction(hours: number): Promise<Result<TrailRow
   const rows: TrailRow[] = [];
   for (const d of drivers) {
     let pts = await prisma.driverLocation.findMany({
-      where: { driverId: d.id, timestamp: { gte: since }, OR: [{ accuracy: null }, { accuracy: { lte: 100 } }] },
+      where: { driverId: d.id, timestamp: { gte: since }, OR: [{ accuracy: null }, { accuracy: { lte: TRAIL_MAX_ACCURACY_M } }] },
       orderBy: { timestamp: "asc" },
       select: { lat: true, lng: true, timestamp: true },
     });
@@ -353,20 +359,32 @@ export async function recentTrailsAction(hours: number): Promise<Result<TrailRow
       pts = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
     }
     const segments: [number, number][][] = [];
+    const gaps: [[number, number], [number, number]][] = [];
     let cur: [number, number][] = [];
+    let prev: [number, number] | null = null;
     let prevT = 0;
     for (const p of pts) {
       const t = Number(p.timestamp);
-      if (cur.length && t - prevT > TRAIL_GAP_MS) {
+      const here: [number, number] = [p.lat, p.lng];
+      if (prev && t - prevT > TRAIL_GAP_MS) {
         if (cur.length > 1) segments.push(cur);
+        gaps.push([prev, here]);
         cur = [];
       }
-      cur.push([p.lat, p.lng]);
+      cur.push(here);
+      prev = here;
       prevT = t;
     }
     if (cur.length > 1) segments.push(cur);
-    if (!segments.length) continue;
-    rows.push({ driverId: d.id, segments, start: { lat: pts[0].lat, lng: pts[0].lng, t: Number(pts[0].timestamp) } });
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    rows.push({
+      driverId: d.id,
+      segments,
+      gaps,
+      start: { lat: first.lat, lng: first.lng, t: Number(first.timestamp) },
+      end: { lat: last.lat, lng: last.lng, t: Number(last.timestamp) },
+    });
   }
   return { success: true, data: rows };
 }
