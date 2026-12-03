@@ -186,13 +186,18 @@ export async function listJobsAction(filter?: { status?: string; days?: number }
 async function nextJobNo(): Promise<string> {
   const d = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10).replace(/-/g, "");
   const prefix = `5A-${d}-`;
-  const last = await prisma.job.findFirst({
+  // Take the highest numeric suffix of today. Suffixes that are not plain numbers
+  // (e.g. a hand-made "T01" test job, or an old "NaN") are ignored: sorting by jobNo
+  // alone would pick them as "last" and parseInt would yield NaN for every new job.
+  const today = await prisma.job.findMany({
     where: { jobNo: { startsWith: prefix } },
-    orderBy: { jobNo: "desc" },
     select: { jobNo: true },
   });
-  const n = last ? parseInt(last.jobNo.slice(prefix.length), 10) + 1 : 1;
-  return `${prefix}${String(n).padStart(3, "0")}`;
+  const max = today.reduce((m, j) => {
+    const suffix = j.jobNo.slice(prefix.length);
+    return /^\d+$/.test(suffix) ? Math.max(m, Number(suffix)) : m;
+  }, 0);
+  return `${prefix}${String(max + 1).padStart(3, "0")}`;
 }
 
 export async function createJobAction(input: {

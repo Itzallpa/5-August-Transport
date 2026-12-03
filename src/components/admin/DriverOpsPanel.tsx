@@ -17,6 +17,7 @@ import {
   type JobRow,
   type PositionRow,
 } from "@/app/actions/driver-ops-actions";
+import FleetMap from "@/components/admin/FleetMap";
 
 const STATUS_TH: Record<string, { label: string; cls: string }> = {
   assigned: { label: "รอเริ่ม", cls: "bg-stone-100 text-stone-700 border-stone-200" },
@@ -57,6 +58,7 @@ export default function DriverOpsPanel() {
   const [track, setTrack] = useState<{ lat: number; lng: number; t: number; speed: number | null }[] | null>(null);
   const [showDriverForm, setShowDriverForm] = useState(false);
   const [showJobForm, setShowJobForm] = useState(false);
+  const [selectedDriver, setSelectedDriver] = useState<string | null>(null);
 
   const apply = useCallback((r: Awaited<ReturnType<typeof fetchAll>>) => {
     const [d, j, p] = r;
@@ -80,7 +82,7 @@ export default function DriverOpsPanel() {
       const p = await latestPositionsAction();
       if (p.success) setPositions(p.data);
       setNow(Date.now());
-    }, 30000);
+    }, 15000);
     return () => {
       alive = false;
       clearInterval(t);
@@ -233,37 +235,44 @@ export default function DriverOpsPanel() {
       {/* Latest positions */}
       <div className={card}>
         <h4 className="font-medium text-stone-900 flex items-center gap-2 mb-3"><MapPin className="w-4 h-4 text-[#D32F2F]" /> ตำแหน่งล่าสุดของรถ ({positions.length})</h4>
-        {positions.length === 0 ? (
-          <p className="text-sm text-stone-500">ยังไม่มีข้อมูลตำแหน่งจากแอป</p>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <PositionsMap positions={positions} />
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-stone-500 border-b border-stone-200">
-                  <tr><th className="py-2 pr-3">คนขับ</th><th className="pr-3">งาน</th><th className="pr-3">ความเร็ว</th><th className="pr-3">แบต</th><th>อัปเดต</th></tr>
-                </thead>
-                <tbody>
-                  {positions.map((p) => {
-                    const stale = now - p.timestamp > 10 * 60 * 1000;
-                    return (
-                      <tr key={p.driverId} className="border-b border-stone-100">
-                        <td className="py-2 pr-3">
-                          <a href={gmaps(p.lat, p.lng)} target="_blank" rel="noreferrer" className="text-stone-900 hover:text-[#D32F2F] underline-offset-2 hover:underline">
-                            {p.code} {p.name}
-                          </a>
-                          <div className="text-xs text-stone-500">{p.plateNumber || ""}</div>
-                        </td>
-                        <td className="pr-3 text-xs">{p.jobNo || "-"}</td>
-                        <td className="pr-3">{p.speed !== null ? `${Math.round(p.speed)} กม./ชม.` : "-"}</td>
-                        <td className="pr-3">{p.battery !== null ? `${p.battery}%` : "-"}</td>
-                        <td className={stale ? "text-amber-700" : "text-stone-600"}>{ago(p.timestamp, now)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+        <FleetMap positions={positions} now={now} selectedId={selectedDriver} onSelect={setSelectedDriver} />
+        {positions.length > 0 && (
+          <div className="overflow-x-auto mt-4">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-stone-500 border-b border-stone-200">
+                <tr><th className="py-2 pr-3">คนขับ</th><th className="pr-3">งาน</th><th className="pr-3">ความเร็ว</th><th className="pr-3">แบต</th><th className="pr-3">อัปเดต</th><th /></tr>
+              </thead>
+              <tbody>
+                {positions.map((p) => {
+                  const stale = now - p.timestamp > 10 * 60 * 1000;
+                  const sel = selectedDriver === p.driverId;
+                  return (
+                    <tr
+                      key={p.driverId}
+                      onClick={() => setSelectedDriver(p.driverId)}
+                      className={`border-b border-stone-100 cursor-pointer ${sel ? "bg-red-50" : "hover:bg-stone-50"}`}
+                    >
+                      <td className="py-2 pr-3">
+                        <span className="inline-flex items-center gap-2 text-stone-900">
+                          <span className={`w-2.5 h-2.5 rounded-full ${stale ? "bg-stone-400" : "bg-[#D32F2F]"}`} />
+                          {p.code} {p.name}
+                        </span>
+                        <div className="text-xs text-stone-500 pl-[18px]">{p.plateNumber || ""}</div>
+                      </td>
+                      <td className="pr-3 text-xs">{p.jobNo || "-"}</td>
+                      <td className="pr-3">{p.speed !== null ? `${Math.round(p.speed)} กม./ชม.` : "-"}</td>
+                      <td className="pr-3">{p.battery !== null ? `${p.battery}%` : "-"}</td>
+                      <td className={`pr-3 ${stale ? "text-amber-700" : "text-stone-600"}`}>{ago(p.timestamp, now)}</td>
+                      <td className="text-right">
+                        <a href={gmaps(p.lat, p.lng)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-xs text-stone-500 hover:text-[#D32F2F] underline-offset-2 hover:underline">
+                          Google Maps
+                        </a>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
@@ -360,26 +369,6 @@ export default function DriverOpsPanel() {
           </table>
         </div>
       </div>
-    </div>
-  );
-}
-
-/** OpenStreetMap embed framed around all current vehicles, plus numbered markers. */
-function PositionsMap({ positions }: { positions: PositionRow[] }) {
-  const lats = positions.map((p) => p.lat);
-  const lngs = positions.map((p) => p.lng);
-  const pad = 0.05;
-  const bbox = [Math.min(...lngs) - pad, Math.min(...lats) - pad, Math.max(...lngs) + pad, Math.max(...lats) + pad].join(",");
-  const marker = positions.length === 1 ? `&marker=${positions[0].lat},${positions[0].lng}` : "";
-  return (
-    <div className="space-y-1">
-      <iframe
-        title="แผนที่ตำแหน่งรถ"
-        className="w-full h-72 rounded-md border border-stone-200"
-        src={`https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik${marker}`}
-        loading="lazy"
-      />
-      <p className="text-xs text-stone-500">คลิกชื่อคนขับในตารางเพื่อเปิดตำแหน่งใน Google Maps</p>
     </div>
   );
 }

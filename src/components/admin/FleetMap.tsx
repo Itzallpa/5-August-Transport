@@ -1,0 +1,215 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Maximize2, Minimize2, LocateFixed, Loader2 } from "lucide-react";
+import type { PositionRow } from "@/app/actions/driver-ops-actions";
+
+/*
+ * Large live map of every vehicle (Leaflet + OpenStreetMap tiles).
+ * Leaflet is loaded once from the unpkg CDN so the project needs no new npm dependency.
+ */
+
+// Leaflet's global namespace; typed loosely on purpose (no @types/leaflet in this project).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type LeafletNS = any;
+
+const LEAFLET_VERSION = "1.9.4";
+let leafletPromise: Promise<LeafletNS> | null = null;
+
+function loadLeaflet(): Promise<LeafletNS> {
+  const w = window as unknown as { L?: LeafletNS };
+  if (w.L) return Promise.resolve(w.L);
+  if (leafletPromise) return leafletPromise;
+  leafletPromise = new Promise((resolve, reject) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.css`;
+    document.head.appendChild(css);
+    const js = document.createElement("script");
+    js.src = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.js`;
+    js.async = true;
+    js.onload = () => resolve(w.L);
+    js.onerror = () => {
+      leafletPromise = null;
+      reject(new Error("load leaflet failed"));
+    };
+    document.head.appendChild(js);
+  });
+  return leafletPromise;
+}
+
+const LIVE_MS = 10 * 60 * 1000; // older than this = vehicle shown as "no recent signal"
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+function ago(ms: number, now: number) {
+  const m = Math.round((now - ms) / 60000);
+  return m < 1 ? "เมื่อสักครู่" : m < 60 ? `${m} นาทีที่แล้ว` : m < 1440 ? `${Math.round(m / 60)} ชม.ที่แล้ว` : `${Math.round(m / 1440)} วันที่แล้ว`;
+}
+
+function markerHtml(p: PositionRow, live: boolean, selected: boolean) {
+  const color = live ? "#D32F2F" : "#78716c";
+  const label = esc(p.plateNumber || p.code);
+  return `
+    <div style="display:flex;align-items:center;gap:6px;transform:translate(-11px,-11px);white-space:nowrap">
+      <div style="width:22px;height:22px;border-radius:50%;background:${color};border:3px solid #fff;
+                  box-shadow:0 0 0 ${selected ? "4px rgba(211,47,47,.35)" : "1px rgba(0,0,0,.25)"},0 2px 6px rgba(0,0,0,.3)"></div>
+      <div style="background:#fff;border:1px solid ${color};color:#1c1917;border-radius:6px;padding:1px 6px;
+                  font:600 12px/18px system-ui,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.2)">${label}</div>
+    </div>`;
+}
+
+function popupHtml(p: PositionRow, now: number) {
+  const gmaps = `https://www.google.com/maps?q=${p.lat},${p.lng}`;
+  return `
+    <div style="font:13px/1.5 system-ui,sans-serif;min-width:180px">
+      <div style="font-weight:600">${esc(p.code)} ${esc(p.name)}</div>
+      ${p.plateNumber ? `<div style="color:#78716c">ทะเบียน ${esc(p.plateNumber)}</div>` : ""}
+      <div>งาน: ${esc(p.jobNo || "-")}</div>
+      <div>ความเร็ว: ${p.speed !== null ? Math.round(p.speed) + " กม./ชม." : "-"} · แบต ${p.battery !== null ? p.battery + "%" : "-"}</div>
+      <div style="color:${now - p.timestamp > LIVE_MS ? "#b45309" : "#57534e"}">อัปเดต ${ago(p.timestamp, now)}</div>
+      <a href="${gmaps}" target="_blank" rel="noreferrer" style="color:#D32F2F">เปิดใน Google Maps</a>
+    </div>`;
+}
+
+export default function FleetMap({
+  positions,
+  now,
+  selectedId,
+  onSelect,
+}: {
+  positions: PositionRow[];
+  now: number;
+  selectedId: string | null;
+  onSelect: (driverId: string) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const L = useRef<LeafletNS>(null);
+  const map = useRef<LeafletNS>(null);
+  const markers = useRef(new Map<string, LeafletNS>());
+  const fitted = useRef(false);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState(false);
+  const [full, setFull] = useState(false);
+
+  // Create the map once.
+  useEffect(() => {
+    let cancelled = false;
+    const markerMap = markers.current;
+    loadLeaflet()
+      .then((leaflet) => {
+        if (cancelled || !box.current || map.current) return;
+        L.current = leaflet;
+        map.current = leaflet.map(box.current, { zoomControl: true }).setView([13.75, 100.6], 9); // Bangkok area
+        leaflet
+          .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+          })
+          .addTo(map.current);
+        setReady(true);
+      })
+      .catch(() => !cancelled && setError(true));
+    return () => {
+      cancelled = true;
+      map.current?.remove();
+      map.current = null;
+      markerMap.clear();
+      fitted.current = false;
+    };
+  }, []);
+
+  const fitAll = () => {
+    const pts = positions.map((p) => [p.lat, p.lng]);
+    if (!map.current || pts.length === 0) return;
+    if (pts.length === 1) map.current.setView(pts[0], 14);
+    else map.current.fitBounds(pts, { padding: [48, 48], maxZoom: 14 });
+  };
+
+  // Sync markers with the latest positions.
+  useEffect(() => {
+    if (!ready) return;
+    const leaflet = L.current;
+    const seen = new Set<string>();
+    for (const p of positions) {
+      seen.add(p.driverId);
+      const live = now - p.timestamp <= LIVE_MS;
+      const icon = leaflet.divIcon({ className: "", html: markerHtml(p, live, p.driverId === selectedId), iconSize: [0, 0] });
+      let m = markers.current.get(p.driverId);
+      if (!m) {
+        m = leaflet.marker([p.lat, p.lng], { icon }).addTo(map.current);
+        m.on("click", () => onSelect(p.driverId));
+        markers.current.set(p.driverId, m);
+      } else {
+        m.setLatLng([p.lat, p.lng]).setIcon(icon);
+      }
+      m.setZIndexOffset(p.driverId === selectedId ? 1000 : live ? 500 : 0);
+      m.bindPopup(popupHtml(p, now));
+    }
+    for (const [id, m] of markers.current) {
+      if (!seen.has(id)) {
+        m.remove();
+        markers.current.delete(id);
+      }
+    }
+    if (!fitted.current && positions.length > 0) {
+      fitted.current = true;
+      fitAll();
+    }
+    // fitAll only reads positions; re-running on its identity is unnecessary.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, positions, now, selectedId, onSelect]);
+
+  // Fly to the vehicle picked in the table.
+  useEffect(() => {
+    if (!ready || !selectedId) return;
+    const m = markers.current.get(selectedId);
+    if (!m) return;
+    map.current.flyTo(m.getLatLng(), Math.max(map.current.getZoom(), 14), { duration: 0.6 });
+    m.openPopup();
+  }, [ready, selectedId]);
+
+  // Leaflet must re-measure after the container changes size.
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => map.current?.invalidateSize(), 50);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    if (full) window.addEventListener("keydown", onKey);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [full, ready]);
+
+  const live = positions.filter((p) => now - p.timestamp <= LIVE_MS).length;
+
+  return (
+    <div className={full ? "fixed inset-0 z-50 bg-white p-3 flex flex-col gap-2" : "space-y-2"}>
+      <div className="flex flex-wrap items-center gap-3 text-xs text-stone-600">
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#D32F2F]" /> ส่งสัญญาณใน 10 นาที ({live})</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-stone-500" /> ขาดสัญญาณ ({positions.length - live})</span>
+        <span className="ml-auto flex gap-2">
+          <button type="button" onClick={fitAll} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-300 hover:bg-stone-50">
+            <LocateFixed className="w-3.5 h-3.5" /> ดูทุกคัน
+          </button>
+          <button type="button" onClick={() => setFull((v) => !v)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-300 hover:bg-stone-50">
+            {full ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />} {full ? "ย่อ (Esc)" : "เต็มจอ"}
+          </button>
+        </span>
+      </div>
+      <div className={`relative rounded-md border border-stone-200 overflow-hidden ${full ? "flex-1" : "h-[70vh] min-h-[420px]"}`}>
+        <div ref={box} className="absolute inset-0 z-0" />
+        {!ready && (
+          <div className="absolute inset-0 flex items-center justify-center bg-stone-50 text-sm text-stone-500">
+            {error ? "โหลดแผนที่ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)" : <Loader2 className="w-5 h-5 animate-spin" />}
+          </div>
+        )}
+        {ready && positions.length === 0 && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[500] bg-white/95 border border-stone-200 rounded-md px-3 py-1.5 text-sm text-stone-600">
+            ยังไม่มีข้อมูลตำแหน่งจากแอป
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
