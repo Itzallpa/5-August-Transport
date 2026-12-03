@@ -51,13 +51,33 @@ function ago(ms: number, now: number) {
   return m < 1 ? "เมื่อสักครู่" : m < 60 ? `${m} นาทีที่แล้ว` : m < 1440 ? `${Math.round(m / 60)} ชม.ที่แล้ว` : `${Math.round(m / 1440)} วันที่แล้ว`;
 }
 
+// Lucide "truck" glyph, inlined so the marker needs no extra assets.
+const TRUCK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff"
+  stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/>
+  <path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/>
+  <circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>`;
+
 function markerHtml(p: PositionRow, live: boolean, selected: boolean) {
   const color = live ? "#D32F2F" : "#78716c";
   const label = esc(p.plateNumber || p.code);
+  // Heading arrow only while actually moving; a parked GPS reports a random bearing.
+  const moving = live && p.bearing !== null && (p.speed ?? 0) >= 3;
+  const arrow = moving
+    ? `<div style="position:absolute;inset:-9px;transform:rotate(${p.bearing}deg)">
+         <div style="position:absolute;left:50%;top:0;transform:translateX(-50%);width:0;height:0;
+                     border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:9px solid ${color}"></div>
+       </div>`
+    : "";
   return `
-    <div style="display:flex;align-items:center;gap:6px;transform:translate(-11px,-11px);white-space:nowrap">
-      <div style="width:22px;height:22px;border-radius:50%;background:${color};border:3px solid #fff;
-                  box-shadow:0 0 0 ${selected ? "4px rgba(211,47,47,.35)" : "1px rgba(0,0,0,.25)"},0 2px 6px rgba(0,0,0,.3)"></div>
+    <div style="display:flex;align-items:center;gap:6px;transform:translate(-18px,-18px);white-space:nowrap">
+      <div style="position:relative;width:36px;height:36px;flex:none">
+        ${arrow}
+        <div style="position:absolute;inset:0;border-radius:50%;background:${color};border:3px solid #fff;display:flex;
+                    align-items:center;justify-content:center;
+                    box-shadow:0 0 0 ${selected ? "5px rgba(211,47,47,.35)" : "1px rgba(0,0,0,.25)"},0 3px 8px rgba(0,0,0,.35)">
+          ${TRUCK_SVG}
+        </div>
+      </div>
       <div style="background:#fff;border:1px solid ${color};color:#1c1917;border-radius:6px;padding:1px 6px;
                   font:600 12px/18px system-ui,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.2)">${label}</div>
     </div>`;

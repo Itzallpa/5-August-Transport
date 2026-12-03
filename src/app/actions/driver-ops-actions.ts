@@ -269,6 +269,7 @@ export type PositionRow = {
   lat: number;
   lng: number;
   speed: number | null;
+  bearing: number | null;
   battery: number | null;
   timestamp: number;
   jobNo: string | null;
@@ -296,6 +297,7 @@ export async function latestPositionsAction(): Promise<Result<PositionRow[]>> {
       lat: p.lat,
       lng: p.lng,
       speed: p.speed,
+      bearing: p.bearing,
       battery: p.battery,
       timestamp: Number(p.timestamp),
       jobNo: p.job?.jobNo ?? null,
