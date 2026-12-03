@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize2, Minimize2, LocateFixed, Loader2, Route } from "lucide-react";
 import { recentTrailsAction, type PositionRow, type TrailRow } from "@/app/actions/driver-ops-actions";
 
@@ -83,7 +83,7 @@ function markerHtml(p: PositionRow, live: boolean, selected: boolean) {
     </div>`;
 }
 
-function popupHtml(p: PositionRow, now: number) {
+function popupHtml(p: PositionRow, now: number, trail: "shown" | "hidden" | "none") {
   const gmaps = `https://www.google.com/maps?q=${p.lat},${p.lng}`;
   return `
     <div style="font:13px/1.5 system-ui,sans-serif;min-width:180px">
@@ -92,6 +92,7 @@ function popupHtml(p: PositionRow, now: number) {
       <div>งาน: ${esc(p.jobNo || "-")}</div>
       <div>ความเร็ว: ${p.speed !== null ? Math.round(p.speed) + " กม./ชม." : "-"} · แบต ${p.battery !== null ? p.battery + "%" : "-"}</div>
       <div style="color:${now - p.timestamp > LIVE_MS ? "#b45309" : "#57534e"}">อัปเดต ${ago(p.timestamp, now)}</div>
+      ${trail === "none" ? "" : `<div style="color:#2563eb">${trail === "shown" ? "แตะรถเพื่อซ่อนเส้นทาง" : "แตะรถเพื่อแสดงเส้นทาง"}</div>`}
       <a href="${gmaps}" target="_blank" rel="noreferrer" style="color:#D32F2F">เปิดใน Google Maps</a>
     </div>`;
 }
@@ -119,6 +120,17 @@ export default function FleetMap({
   const [trails, setTrails] = useState<TrailRow[]>([]);
   const trailLayer = useRef<LeafletNS>(null);
   const colorOf = useRef(new Map<string, string>());
+  // Vehicles whose route the admin switched off by tapping the truck (or its line).
+  const [hiddenTrails, setHiddenTrails] = useState<Set<string>>(() => new Set());
+  const toggleTrail = useCallback(
+    (id: string) =>
+      setHiddenTrails((prev) => {
+        const next = new Set(prev);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    []
+  );
 
   // Create the map once.
   useEffect(() => {
@@ -168,13 +180,19 @@ export default function FleetMap({
       let m = markers.current.get(p.driverId);
       if (!m) {
         m = leaflet.marker([p.lat, p.lng], { icon }).addTo(map.current);
-        m.on("click", () => onSelect(p.driverId));
+        m.on("click", () => {
+          onSelect(p.driverId);
+          toggleTrail(p.driverId);
+        });
         markers.current.set(p.driverId, m);
       } else {
         m.setLatLng([p.lat, p.lng]).setIcon(icon);
       }
       m.setZIndexOffset(p.driverId === selectedId ? 1000 : live ? 500 : 0);
-      m.bindPopup(popupHtml(p, now));
+      const hasTrail = trailHours > 0 && trails.some((t) => t.driverId === p.driverId);
+      const html = popupHtml(p, now, !hasTrail ? "none" : hiddenTrails.has(p.driverId) ? "hidden" : "shown");
+      if (m.getPopup()) m.setPopupContent(html);
+      else m.bindPopup(html);
     }
     for (const [id, m] of markers.current) {
       if (!seen.has(id)) {
@@ -188,7 +206,7 @@ export default function FleetMap({
     }
     // fitAll only reads positions; re-running on its identity is unnecessary.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, positions, now, selectedId, onSelect]);
+  }, [ready, positions, now, selectedId, onSelect, toggleTrail, trails, trailHours, hiddenTrails]);
 
   // Fly to the vehicle picked in the table.
   useEffect(() => {
@@ -230,6 +248,7 @@ export default function FleetMap({
     const names = new Map(positions.map((p) => [p.driverId, p.plateNumber || p.code]));
     const ordered = (trailHours ? [...trails] : []).sort((a, b) => Number(a.driverId === selectedId) - Number(b.driverId === selectedId));
     for (const t of ordered) {
+      if (hiddenTrails.has(t.driverId)) continue;
       let color = colorOf.current.get(t.driverId);
       if (!color) {
         color = TRAIL_COLORS[colorOf.current.size % TRAIL_COLORS.length];
@@ -243,8 +262,8 @@ export default function FleetMap({
         .polyline(t.segments, { color, weight, opacity: dim ? 0.35 : 0.9, lineJoin: "round", lineCap: "round" })
         .addTo(layer);
       const name = esc(names.get(t.driverId) || "");
-      line.bindTooltip(`${name} · เส้นทาง ${trailHours} ชม.ล่าสุด`, { sticky: true });
-      line.on("click", () => onSelect(t.driverId));
+      line.bindTooltip(`${name} · เส้นทาง ${trailHours} ชม.ล่าสุด (แตะเพื่อซ่อน)`, { sticky: true });
+      line.on("click", () => toggleTrail(t.driverId));
       if (t.start) {
         leaflet
           .circleMarker([t.start.lat, t.start.lng], { radius: 5, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 })
@@ -252,7 +271,7 @@ export default function FleetMap({
           .addTo(layer);
       }
     }
-  }, [ready, trails, positions, selectedId, trailHours, onSelect]);
+  }, [ready, trails, positions, selectedId, trailHours, hiddenTrails, toggleTrail]);
 
   const live = positions.filter((p) => now - p.timestamp <= LIVE_MS).length;
 
