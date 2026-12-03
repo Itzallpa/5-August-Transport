@@ -319,3 +319,52 @@ export async function jobTrackAction(
   });
   return { success: true, data: pts.map((p) => ({ lat: p.lat, lng: p.lng, t: Number(p.timestamp), speed: p.speed })) };
 }
+
+export type TrailRow = {
+  driverId: string;
+  /** Route split where the signal was lost for a while, so gaps are not drawn as straight lines. */
+  segments: [lat: number, lng: number][][];
+  start: { lat: number; lng: number; t: number } | null;
+};
+
+const TRAIL_GAP_MS = 15 * 60 * 1000;
+const TRAIL_MAX_POINTS = 4000;
+
+/** GPS trail of every active driver over the last `hours` hours (for drawing driven routes on the map). */
+export async function recentTrailsAction(hours: number): Promise<Result<TrailRow[]>> {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const h = Math.min(Math.max(Math.round(Number(hours) || 0), 1), 72);
+  const since = BigInt(Date.now() - h * 3600 * 1000);
+  const drivers = await prisma.driver.findMany({ where: { isActive: true }, select: { id: true } });
+  const rows: TrailRow[] = [];
+  for (const d of drivers) {
+    let pts = await prisma.driverLocation.findMany({
+      where: { driverId: d.id, timestamp: { gte: since }, OR: [{ accuracy: null }, { accuracy: { lte: 100 } }] },
+      orderBy: { timestamp: "asc" },
+      select: { lat: true, lng: true, timestamp: true },
+    });
+    if (pts.length < 2) continue;
+    if (pts.length > TRAIL_MAX_POINTS) {
+      const step = Math.ceil(pts.length / TRAIL_MAX_POINTS);
+      pts = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+    }
+    const segments: [number, number][][] = [];
+    let cur: [number, number][] = [];
+    let prevT = 0;
+    for (const p of pts) {
+      const t = Number(p.timestamp);
+      if (cur.length && t - prevT > TRAIL_GAP_MS) {
+        if (cur.length > 1) segments.push(cur);
+        cur = [];
+      }
+      cur.push([p.lat, p.lng]);
+      prevT = t;
+    }
+    if (cur.length > 1) segments.push(cur);
+    if (!segments.length) continue;
+    rows.push({ driverId: d.id, segments, start: { lat: pts[0].lat, lng: pts[0].lng, t: Number(pts[0].timestamp) } });
+  }
+  return { success: true, data: rows };
+}

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Maximize2, Minimize2, LocateFixed, Loader2 } from "lucide-react";
-import type { PositionRow } from "@/app/actions/driver-ops-actions";
+import { Maximize2, Minimize2, LocateFixed, Loader2, Route } from "lucide-react";
+import { recentTrailsAction, type PositionRow, type TrailRow } from "@/app/actions/driver-ops-actions";
 
 /*
  * Large live map of every vehicle (Leaflet + OpenStreetMap tiles).
@@ -37,6 +37,10 @@ function loadLeaflet(): Promise<LeafletNS> {
   });
   return leafletPromise;
 }
+
+// Distinct, readable route colours; each vehicle keeps its colour while the page is open.
+const TRAIL_COLORS = ["#2563eb", "#16a34a", "#9333ea", "#ea580c", "#0891b2", "#db2777", "#ca8a04", "#4f46e5"];
+const TRAIL_OPTIONS = [0, 2, 6, 12, 24] as const; // hours; 0 = off
 
 const LIVE_MS = 10 * 60 * 1000; // older than this = vehicle shown as "no recent signal"
 
@@ -91,6 +95,10 @@ export default function FleetMap({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
   const [full, setFull] = useState(false);
+  const [trailHours, setTrailHours] = useState<number>(12);
+  const [trails, setTrails] = useState<TrailRow[]>([]);
+  const trailLayer = useRef<LeafletNS>(null);
+  const colorOf = useRef(new Map<string, string>());
 
   // Create the map once.
   useEffect(() => {
@@ -107,6 +115,7 @@ export default function FleetMap({
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
           })
           .addTo(map.current);
+        trailLayer.current = leaflet.layerGroup().addTo(map.current);
         setReady(true);
       })
       .catch(() => !cancelled && setError(true));
@@ -114,6 +123,7 @@ export default function FleetMap({
       cancelled = true;
       map.current?.remove();
       map.current = null;
+      trailLayer.current = null;
       markerMap.clear();
       fitted.current = false;
     };
@@ -181,6 +191,49 @@ export default function FleetMap({
     };
   }, [full, ready]);
 
+  // Reload the driven routes whenever new positions arrive (every poll) or the range changes.
+  useEffect(() => {
+    if (!trailHours) return;
+    let alive = true;
+    recentTrailsAction(trailHours).then((r) => alive && r.success && setTrails(r.data));
+    return () => {
+      alive = false;
+    };
+  }, [positions, trailHours]);
+
+  // Draw routes under the markers: white casing + coloured line; selected vehicle drawn thicker and on top.
+  useEffect(() => {
+    if (!ready || !trailLayer.current) return;
+    const leaflet = L.current;
+    const layer = trailLayer.current;
+    layer.clearLayers();
+    const names = new Map(positions.map((p) => [p.driverId, p.plateNumber || p.code]));
+    const ordered = (trailHours ? [...trails] : []).sort((a, b) => Number(a.driverId === selectedId) - Number(b.driverId === selectedId));
+    for (const t of ordered) {
+      let color = colorOf.current.get(t.driverId);
+      if (!color) {
+        color = TRAIL_COLORS[colorOf.current.size % TRAIL_COLORS.length];
+        colorOf.current.set(t.driverId, color);
+      }
+      const sel = t.driverId === selectedId;
+      const dim = selectedId !== null && !sel;
+      const weight = sel ? 6 : 4;
+      leaflet.polyline(t.segments, { color: "#fff", weight: weight + 4, opacity: dim ? 0.4 : 0.9, interactive: false }).addTo(layer);
+      const line = leaflet
+        .polyline(t.segments, { color, weight, opacity: dim ? 0.35 : 0.9, lineJoin: "round", lineCap: "round" })
+        .addTo(layer);
+      const name = esc(names.get(t.driverId) || "");
+      line.bindTooltip(`${name} · เส้นทาง ${trailHours} ชม.ล่าสุด`, { sticky: true });
+      line.on("click", () => onSelect(t.driverId));
+      if (t.start) {
+        leaflet
+          .circleMarker([t.start.lat, t.start.lng], { radius: 5, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 })
+          .bindTooltip(`${name} จุดเริ่ม ${new Date(t.start.t).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}`)
+          .addTo(layer);
+      }
+    }
+  }, [ready, trails, positions, selectedId, trailHours, onSelect]);
+
   const live = positions.filter((p) => now - p.timestamp <= LIVE_MS).length;
 
   return (
@@ -188,7 +241,15 @@ export default function FleetMap({
       <div className="flex flex-wrap items-center gap-3 text-xs text-stone-600">
         <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#D32F2F]" /> ส่งสัญญาณใน 10 นาที ({live})</span>
         <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-stone-500" /> ขาดสัญญาณ ({positions.length - live})</span>
-        <span className="ml-auto flex gap-2">
+        <span className="ml-auto flex flex-wrap gap-2">
+          <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-300">
+            <Route className="w-3.5 h-3.5" /> เส้นทาง
+            <select value={trailHours} onChange={(e) => setTrailHours(Number(e.target.value))} className="bg-transparent outline-none">
+              {TRAIL_OPTIONS.map((h) => (
+                <option key={h} value={h}>{h ? `${h} ชม.ล่าสุด` : "ไม่แสดง"}</option>
+              ))}
+            </select>
+          </label>
           <button type="button" onClick={fitAll} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-300 hover:bg-stone-50">
             <LocateFixed className="w-3.5 h-3.5" /> ดูทุกคัน
           </button>
