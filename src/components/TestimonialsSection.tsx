@@ -1,7 +1,8 @@
-import SectionHeading from "@/components/ui/SectionHeading";
+import Image from "next/image";
+import { Star, Quote } from "lucide-react";
 import type { SiteContentData } from "@/app/actions/site-content-actions";
 import type { SiteLayout } from "@/lib/site-layout";
-import { Editable } from "@/components/editor/EditorContext";
+import { Editable, EditText } from "@/components/editor/EditorContext";
 
 export default function TestimonialsSection({
   content,
@@ -10,7 +11,8 @@ export default function TestimonialsSection({
   content?: Partial<SiteContentData>;
   layout?: SiteLayout;
 }) {
-  const badge = layout?.textOverrides?.["t:testimonials:badge"] || "เสียงจากลูกค้า";
+  const o = layout?.textOverrides;
+  const badge = layout?.textOverrides?.["t:testimonials:badge"] || "TESTIMONIAL";
   const title = layout?.textOverrides?.["t:testimonials:title"] || "เสียงตอบรับจากลูกค้าผู้ใช้บริการ";
   const subtitle =
     layout?.textOverrides?.["t:testimonials:subtitle"] ||
@@ -46,42 +48,43 @@ export default function TestimonialsSection({
     },
   ];
 
-  const [lead, ...rest] = testimonials;
-
   return (
-    <section id="testimonials" className="py-20 sm:py-28 bg-paper">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          label={<Editable field="t:testimonials:badge" value={badge} noTransform />}
-          title={<Editable field="t:testimonials:title" value={title} noTransform />}
-          intro={<Editable field="t:testimonials:subtitle" value={subtitle} multiline noTransform />}
-        />
+    <section id="testimonials" className="section">
+      <div className="wrap">
+        <div className="max-w-2xl mb-12 sm:mb-16">
+          <span className="eyebrow">
+            <Editable field="t:testimonials:badge" value={badge} noTransform />
+          </span>
+          <h2 className="h2">
+            <Editable field="t:testimonials:title" value={title} noTransform />
+          </h2>
+          <p className="lead mt-4">
+            <Editable field="t:testimonials:subtitle" value={subtitle} multiline noTransform />
+          </p>
+        </div>
 
-        <div className="grid lg:grid-cols-12 gap-12 lg:gap-16">
-          <figure className="lg:col-span-7">
-            <span className="block font-serif text-7xl leading-none text-brand select-none" aria-hidden>
-              &ldquo;
-            </span>
-            <blockquote className="-mt-4 text-2xl sm:text-3xl leading-snug text-ink font-medium tracking-tight">
-              {lead.text}
-            </blockquote>
-            <figcaption className="mt-8 pt-4 border-t border-line">
-              <p className="text-ink font-medium">{lead.name}</p>
-              <p className="text-sm text-muted">{lead.role}</p>
-            </figcaption>
-          </figure>
-
-          <div className="lg:col-span-5 border-t border-ink">
-            {rest.map((t) => (
-              <figure key={t.id} className="py-6 border-b border-line">
-                <blockquote className="text-ink-soft leading-relaxed">&ldquo;{t.text}&rdquo;</blockquote>
-                <figcaption className="mt-4 text-sm">
-                  <span className="text-ink font-medium">{t.name}</span>
-                  <span className="text-muted"> — {t.role}</span>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-12">
+          {testimonials.map((t) => (
+            <figure key={t.id} className="border-t border-[#E7E5E4] pt-8 flex flex-col">
+              <div className="flex items-center gap-0.5 text-[#D32F2F]" aria-label="5 out of 5">
+                {[...Array(5)].map((_, i) => (
+                  <Star key={i} className="w-3.5 h-3.5 fill-current" strokeWidth={0} />
+                ))}
+              </div>
+              <blockquote className="text-[17px] leading-relaxed text-[#1C1C1C] mt-4 flex-1">
+                “<EditText k={`testimonials:${t.id}:text`} def={t.text} overrides={o} multiline />”
+              </blockquote>
+              <figcaption className="flex items-center gap-3 mt-6">
+                <div className="relative w-10 h-10 rounded-full overflow-hidden shrink-0 bg-[#E7E5E4]">
+                  <Image src={t.avatar} alt={t.name} fill className="object-cover" />
+                </div>
+                <div>
+                  <div className="text-sm font-normal text-[#1C1C1C]"><EditText k={`testimonials:${t.id}:name`} def={t.name} overrides={o} /></div>
+                  <div className="text-[13px] muted"><EditText k={`testimonials:${t.id}:role`} def={t.role} overrides={o} /></div>
+                </div>
+              </figcaption>
+            </figure>
+          ))}
         </div>
       </div>
     </section>

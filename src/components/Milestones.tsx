@@ -1,5 +1,5 @@
 import { COMPANY_MILESTONES } from "@/lib/constants";
-import SectionHeading from "@/components/ui/SectionHeading";
+import { Sparkles, CheckCircle2, Calendar } from "lucide-react";
 
 import type { SiteLayout } from "@/lib/site-layout";
 import { Editable } from "@/components/editor/EditorContext";
@@ -29,34 +29,39 @@ export default function Milestones({
     "จากจุดเริ่มต้นสู่วันนี้ บริษัท 5 สิงหา ทรานสปอร์ต จำกัด ไม่เคยหยุดพัฒนา เพื่อสร้างรากฐานโลจิสติกส์ที่แข็งแกร่งและไว้วางใจได้";
 
   return (
-    <section id="milestones" className="py-20 sm:py-28 bg-ink text-paper">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          tone="dark"
-          label={<Editable field="t:milestones:badge" value={badge} noTransform />}
-          title={<Editable field="t:milestones:title" value={title} noTransform />}
-          intro={<Editable field="t:milestones:subtitle" value={subtitle} multiline noTransform />}
-        />
-
-        <ol className="border-t border-line-dark">
-          {displayMilestones.map((item, index) => (
-            <li
-              key={item.id || item.year + index}
-              className="grid grid-cols-12 gap-x-6 gap-y-2 py-8 border-b border-line-dark"
-            >
-              <p className="col-span-12 md:col-span-3 font-mono text-4xl sm:text-5xl tabular tracking-tight text-paper">
-                {item.year}
+    <section id="milestones" className="section">
+      <div className="wrap">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16">
+          <div className="lg:col-span-4">
+            <div className="lg:sticky lg:top-32">
+              <span className="eyebrow">
+                <Editable field="t:milestones:badge" value={badge} noTransform />
+              </span>
+              <h2 className="h2">
+                <Editable field="t:milestones:title" value={title} noTransform />
+              </h2>
+              <p className="lead mt-4">
+                <Editable field="t:milestones:subtitle" value={subtitle} multiline noTransform />
               </p>
-              <div className="col-span-12 md:col-span-6">
-                <h3 className="text-xl font-medium">{item.title}</h3>
-                <p className="mt-2 text-paper/70 leading-relaxed">{item.description}</p>
-              </div>
-              {item.tag && (
-                <p className="col-span-12 md:col-span-3 md:text-right eyebrow text-paper/50 md:pt-2">{item.tag}</p>
-              )}
-            </li>
-          ))}
-        </ol>
+            </div>
+          </div>
+
+          <ol className="lg:col-span-8 border-t border-[#E7E5E4]">
+            {displayMilestones.map((item, index) => (
+              <li
+                key={item.id || item.year + index}
+                className="grid grid-cols-[5rem_1fr] sm:grid-cols-[7rem_1fr] gap-4 py-7 border-b border-[#E7E5E4]"
+              >
+                <span className="text-lg font-medium text-[#D32F2F] tabular-nums">ปี {item.year}</span>
+                <div>
+                  <h3 className="text-base sm:text-lg font-medium text-[#1C1C1C] leading-snug">{item.title}</h3>
+                  <p className="text-[15px] text-[#57534E] leading-relaxed mt-1.5">{item.description}</p>
+                  {item.tag && <p className="text-[13px] muted mt-2">{item.tag}</p>}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
     </section>
   );

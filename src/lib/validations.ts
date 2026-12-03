@@ -23,8 +23,10 @@ export const driverApplicationSchema = z.object({
   documentUrl: z
     .string()
     .max(500)
+    // Only files uploaded through this site's /api/upload (random hex names) are accepted,
+    // so applicants cannot plant external / phishing links in the admin panel.
     .refine(
-      (val) => !val || val.startsWith("/uploads/") || /^https?:\/\//i.test(val),
+      (val) => !val || /^\/uploads\/[0-9]+_[0-9a-f]{32}\.(jpg|png|gif|webp)$/.test(val),
       "รูปแบบ URL เอกสารไม่ถูกต้องและไม่ปลอดภัย"
     )
     .optional()

@@ -1,8 +1,7 @@
-import { ArrowRight } from "lucide-react";
-import SectionHeading from "@/components/ui/SectionHeading";
+import { Check, Star, ArrowRight, Phone } from "lucide-react";
 import type { SiteContentData } from "@/app/actions/site-content-actions";
 import type { SiteLayout } from "@/lib/site-layout";
-import { Editable } from "@/components/editor/EditorContext";
+import { Editable, EditText } from "@/components/editor/EditorContext";
 import { COMPANY_INFO } from "@/lib/constants";
 
 export default function PricingSection({
@@ -12,8 +11,9 @@ export default function PricingSection({
   content?: Partial<SiteContentData>;
   layout?: SiteLayout;
 }) {
+  const o = layout?.textOverrides;
   const phoneRaw = content?.phoneRaw || COMPANY_INFO.phoneRaw;
-  const badge = layout?.textOverrides?.["t:pricing:badge"] || "อัตราค่าบริการ";
+  const badge = layout?.textOverrides?.["t:pricing:badge"] || "PRICING PLAN";
   const title = layout?.textOverrides?.["t:pricing:title"] || "อัตราค่าบริการขนส่งมาตรฐาน โปร่งใส คุ้มค่า";
   const subtitle =
     layout?.textOverrides?.["t:pricing:subtitle"] ||
@@ -91,63 +91,58 @@ export default function PricingSection({
   ];
 
   return (
-    <section id="pricing" className="py-20 sm:py-28 bg-paper">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          label={<Editable field="t:pricing:badge" value={badge} noTransform />}
-          title={<Editable field="t:pricing:title" value={title} noTransform />}
-          intro={<Editable field="t:pricing:subtitle" value={subtitle} multiline noTransform />}
-        />
+    <section id="pricing" className="section">
+      <div className="wrap">
+        <div className="max-w-2xl mb-12 sm:mb-16">
+          <span className="eyebrow">
+            <Editable field="t:pricing:badge" value={badge} noTransform />
+          </span>
+          <h2 className="h2">
+            <Editable field="t:pricing:title" value={title} noTransform />
+          </h2>
+          <p className="lead mt-4">
+            <Editable field="t:pricing:subtitle" value={subtitle} multiline noTransform />
+          </p>
+        </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-line">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {plans.map((p) => (
-            <article
+            <div
               key={p.id}
-              className={`relative flex flex-col border-r border-b border-line ${p.isPopular ? "bg-white" : ""}`}
+              className={`flex flex-col border rounded-md p-6 ${
+                p.isPopular ? "border-[#1C1C1C] border-t-[3px] border-t-[#D32F2F]" : "border-[#E7E5E4]"
+              }`}
             >
-              {p.isPopular && <div className="absolute inset-x-0 -top-px h-1 bg-brand" aria-hidden />}
-              <div className="p-6 sm:p-7 flex-1">
-                <div className="flex items-start justify-between gap-3 min-h-[3.5rem]">
-                  <div>
-                    <h3 className="text-lg text-ink font-medium leading-snug">{p.name}</h3>
-                    <p className="text-xs text-muted mt-0.5">{p.nameEn}</p>
-                  </div>
-                  {p.isPopular && <span className="eyebrow text-brand shrink-0">แนะนำ</span>}
+              <span className={`text-[12px] block h-4 mb-2 ${p.isPopular ? "text-[#D32F2F]" : "invisible"}`}>
+                <EditText k="pricing:popular" def="แนะนำ • POPULAR" overrides={o} />
+              </span>
+              <h3 className="text-base font-medium text-[#1C1C1C] leading-snug"><EditText k={`pricing:${p.id}:name`} def={p.name} overrides={o} /></h3>
+              <span className="text-[13px] muted"><EditText k={`pricing:${p.id}:nameEn`} def={p.nameEn} overrides={o} /></span>
+
+              <div className="mt-6">
+                <span className="text-[13px] muted block"><EditText k="pricing:from" def="เริ่มต้น" overrides={o} /></span>
+                <div className="flex items-baseline gap-1 mt-0.5">
+                  {p.price !== "พิเศษ" && <span className="text-lg text-[#57534E]">฿</span>}
+                  <span className="text-3xl font-medium text-[#1C1C1C] tracking-tight"><EditText k={`pricing:${p.id}:price`} def={p.price} overrides={o} /></span>
+                  <span className="text-sm muted"><EditText k={`pricing:${p.id}:unit`} def={p.unit} overrides={o} /></span>
                 </div>
-
-                <p className="mt-8 text-xs text-muted">{p.price === "พิเศษ" ? "ราคา" : "เริ่มต้น"}</p>
-                <p className="mt-1 flex items-baseline gap-1.5">
-                  <span className="font-mono text-4xl text-ink tabular tracking-tight">
-                    {p.price === "พิเศษ" ? "ตามสัญญา" : `฿${p.price}`}
-                  </span>
-                  {p.price !== "พิเศษ" && <span className="text-sm text-muted">{p.unit}</span>}
-                </p>
-
-                <ul className="mt-8 space-y-3 text-sm text-ink-soft">
-                  {p.features.map((f, fi) => (
-                    <li key={fi} className="flex gap-3">
-                      <span className="mt-2 w-1.5 h-1.5 bg-ink shrink-0" aria-hidden />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
               </div>
+
+              <ul className="dash-list mt-6 pt-6 border-t border-[#E7E5E4] space-y-2.5 text-sm text-[#44403C] flex-1">
+                {p.features.map((f, fi) => (
+                  <li key={fi}><EditText k={`pricing:${p.id}:f${fi}`} def={f} overrides={o} /></li>
+                ))}
+              </ul>
 
               <a
                 href={p.href}
-                className={`m-6 sm:m-7 mt-0 sm:mt-0 inline-flex items-center justify-between h-12 px-5 text-sm font-medium transition-colors ${
-                  p.isPopular
-                    ? "bg-brand hover:bg-brand-deep text-white"
-                    : "border border-ink text-ink hover:bg-ink hover:text-paper"
-                }`}
+                className={`btn mt-8 w-full px-2 text-[14px] whitespace-normal text-center ${p.isPopular ? "btn-primary" : "btn-ghost"}`}
               >
-                {p.id === "dedicated-contract" ? "โทรคุยสัญญา" : "จองรถคันนี้"}
-                <ArrowRight className="w-4 h-4" aria-hidden />
+                <EditText k="pricing:cta" def="จองคิวรถ / ขอใบเสนอราคา" overrides={o} />
               </a>
-            </article>
+            </div>
           ))}
         </div>
-        <p className="mt-4 text-xs text-muted">* ราคายังไม่รวมภาษีมูลค่าเพิ่ม ราคาจริงขึ้นกับระยะทาง ประเภทสินค้า และจำนวนจุดส่ง</p>
       </div>
     </section>
   );

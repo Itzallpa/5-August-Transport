@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Swal from "sweetalert2";
 import {
   GripVertical,
@@ -88,6 +88,18 @@ export default function VisualSiteEditor({
   const dragFromIndex = useRef<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
+  // The preview renders the page at its real width and scales it down to fit,
+  // so "desktop" really looks like desktop instead of a squeezed column.
+  const canvasRef = useRef<HTMLElement | null>(null);
+  const [canvasWidth, setCanvasWidth] = useState(0);
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setCanvasWidth(entry.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // Parse layout from SiteContent
   const layout = parseLayout(siteContent.layoutJson);
 
@@ -157,7 +169,7 @@ export default function VisualSiteEditor({
     const key = blockKey(block.id);
     const nextBlocks = [...layout.customBlocks, block];
     
-    const nextSections = [...layout.sections];
+    let nextSections = [...layout.sections];
     if (typeof insertIndex === "number" && insertIndex >= 0) {
       nextSections.splice(insertIndex + 1, 0, { key, visible: true });
     } else {
@@ -264,7 +276,7 @@ export default function VisualSiteEditor({
           body: fd,
         });
 
-        let data: { success?: boolean; url?: string; error?: string } | null = null;
+        let data: any = null;
         try {
           data = await res.json();
         } catch {
@@ -292,11 +304,11 @@ export default function VisualSiteEditor({
             confirmButtonColor: "#D32F2F",
           });
         }
-      } catch (err: unknown) {
+      } catch (err: any) {
         Swal.fire({
           icon: "error",
           title: "การเชื่อมต่อขัดข้อง",
-          text: (err instanceof Error ? err.message : "") || "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์อัปโหลดได้",
+          text: err?.message || "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์อัปโหลดได้",
           confirmButtonColor: "#D32F2F",
         });
       } finally {
@@ -318,7 +330,7 @@ export default function VisualSiteEditor({
         body: fd,
       });
 
-      let data: { success?: boolean; url?: string; error?: string } | null = null;
+      let data: any = null;
       try {
         data = await res.json();
       } catch {}
@@ -344,11 +356,11 @@ export default function VisualSiteEditor({
           confirmButtonColor: "#D32F2F",
         });
       }
-    } catch (err: unknown) {
+    } catch (err: any) {
       Swal.fire({
         icon: "error",
         title: "การเชื่อมต่อขัดข้อง",
-        text: (err instanceof Error ? err.message : "") || "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์อัปโหลดได้",
+        text: err?.message || "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์อัปโหลดได้",
         confirmButtonColor: "#D32F2F",
       });
     } finally {
@@ -356,8 +368,13 @@ export default function VisualSiteEditor({
     }
   };
 
+  const DEVICE_WIDTH = { desktop: 1280, tablet: 768, mobile: 390 } as const;
+  const frameWidth = DEVICE_WIDTH[device as keyof typeof DEVICE_WIDTH] ?? 1280;
+  const canvasScale = canvasWidth > 0 ? Math.min(1, canvasWidth / frameWidth) : 1;
+
   // Inline editing API for elements on canvas
   const editorApi: EditorApi = {
+    scale: canvasScale,
     setField: (field: string, value: string) => {
       const solutionLayout = applySolutionField(layout, field, value);
       if (solutionLayout) {
@@ -397,7 +414,7 @@ export default function VisualSiteEditor({
           body: fd,
         });
 
-        let data: { success?: boolean; url?: string; error?: string } | null = null;
+        let data: any = null;
         try {
           data = await res.json();
         } catch {
@@ -440,11 +457,11 @@ export default function VisualSiteEditor({
             confirmButtonColor: "#D32F2F",
           });
         }
-      } catch (err: unknown) {
+      } catch (err: any) {
         Swal.fire({
           icon: "error",
           title: "การเชื่อมต่อขัดข้อง",
-          text: (err instanceof Error ? err.message : "") || "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์อัปโหลดได้",
+          text: err?.message || "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์อัปโหลดได้",
           confirmButtonColor: "#D32F2F",
         });
       } finally {
@@ -464,35 +481,32 @@ export default function VisualSiteEditor({
 
   return (
     <div
-      className={`bg-slate-100 rounded-3xl border border-slate-300 shadow-xl overflow-hidden transition-all flex flex-col ${
+      className={`bg-stone-100 rounded-md border border-stone-300 overflow-hidden transition-all flex flex-col ${
         isFullscreen ? "fixed inset-0 z-50 rounded-none border-none" : "min-h-[850px]"
       }`}
     >
       {/* ---------------- GOOGLE SITES TOP TOOLBAR ---------------- */}
-      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-4 sticky top-0 z-30 shadow-sm">
+      <header className="bg-white border-b border-stone-200 px-4 py-3 flex items-center justify-between gap-4 sticky top-0 z-30">
         {/* Left: Branding & Site Title */}
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#D32F2F] to-red-500 text-white flex items-center justify-center font-black shadow-md shrink-0">
-            5A
-          </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="font-black text-slate-900 text-sm sm:text-base truncate">
+              <h2 className="font-medium text-stone-900 text-sm sm:text-base truncate">
                 โปรแกรมจัดหน้าเว็บสด (Live Visual Builder)
               </h2>
             </div>
-            <p className="text-[11px] text-slate-500 truncate">
+            <p className="text-[11px] text-stone-500 truncate">
               คลิกหรือลากบล็อกเพื่อแก้ไข จัดเรียง ขยับข้อความ และปรับแต่งหน้าแรกได้ตามใจชอบ
             </p>
           </div>
         </div>
 
         {/* Center: Device Switcher & Undo/Redo */}
-        <div className="hidden lg:flex items-center gap-2 bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <div className="hidden lg:flex items-center gap-1 bg-stone-100 p-1 rounded-md border border-stone-200 shrink-0">
           <button
             type="button"
             onClick={handleUndo}
-            className="p-1.5 rounded-lg text-slate-600 hover:bg-white hover:shadow-xs transition-all"
+            className="p-1.5 rounded-md text-stone-600 hover:bg-white transition-all"
             title="ย้อนกลับ (Undo)"
           >
             <Undo2 className="w-4 h-4" />
@@ -500,53 +514,57 @@ export default function VisualSiteEditor({
           <button
             type="button"
             onClick={handleRedo}
-            className="p-1.5 rounded-lg text-slate-600 hover:bg-white hover:shadow-xs transition-all"
+            className="p-1.5 rounded-md text-stone-600 hover:bg-white transition-all"
             title="ทำซ้ำ (Redo)"
           >
             <Redo2 className="w-4 h-4" />
           </button>
 
-          <div className="w-px h-4 bg-slate-300 mx-1" />
+          <div className="w-px h-4 bg-stone-300 mx-1" />
 
           <button
             type="button"
             onClick={() => setDevice("desktop")}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${
               device === "desktop"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-white text-stone-900 "
+                : "text-stone-600 hover:text-stone-900"
             }`}
             title="มุมมองจอคอมพิวเตอร์"
           >
             <Monitor className="w-4 h-4" />
-            <span>จอคอม</span>
+            <span className="hidden 2xl:inline whitespace-nowrap">จอคอม</span>
           </button>
           <button
             type="button"
             onClick={() => setDevice("tablet")}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${
               device === "tablet"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-white text-stone-900 "
+                : "text-stone-600 hover:text-stone-900"
             }`}
             title="มุมมองแท็บเล็ต"
           >
             <Tablet className="w-4 h-4" />
-            <span>แท็บเล็ต</span>
+            <span className="hidden 2xl:inline whitespace-nowrap">แท็บเล็ต</span>
           </button>
           <button
             type="button"
             onClick={() => setDevice("mobile")}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${
               device === "mobile"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-white text-stone-900 "
+                : "text-stone-600 hover:text-stone-900"
             }`}
             title="มุมมองมือถือ"
           >
             <Smartphone className="w-4 h-4" />
-            <span>มือถือ</span>
+            <span className="hidden 2xl:inline whitespace-nowrap">มือถือ</span>
           </button>
+
+          <span className="px-2 text-[11px] text-stone-500 tabular-nums whitespace-nowrap" title="ขนาดหน้าจอจำลอง / ระดับการย่อ">
+            {frameWidth}px · {Math.round(canvasScale * 100)}%
+          </span>
         </div>
 
         {/* Right: Actions */}
@@ -561,7 +579,8 @@ export default function VisualSiteEditor({
                   const blockId = selectedKey.slice(BLOCK_KEY_PREFIX.length);
                   updateBlockField(blockId, { src: url });
                 } else {
-                  const block = { ...createBlock("image"), src: url };
+                  const block = createBlock("image");
+                  (block as any).src = url;
                   const key = blockKey(block.id);
                   commitLayout({
                     ...layout,
@@ -573,27 +592,27 @@ export default function VisualSiteEditor({
                 }
               });
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold border border-blue-200 transition-colors shadow-xs"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium border border-blue-200 transition-colors"
             title="อัปโหลดรูปภาพใหม่จากคอมพิวเตอร์"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>{uploading ? "กำลังอัปโหลด..." : "อัปโหลดรูปภาพ"}</span>
+            <span className="hidden xl:inline whitespace-nowrap">{uploading ? "กำลังอัปโหลด..." : "อัปโหลดรูปภาพ"}</span>
           </button>
 
           <a
             href="/"
             target="_blank"
             rel="noopener noreferrer"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>เปิดดูเว็บจริง</span>
+            <span className="hidden xl:inline whitespace-nowrap">เปิดดูเว็บจริง</span>
           </a>
 
           <button
             type="button"
             onClick={() => setIsFullscreen(!isFullscreen)}
-            className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors"
+            className="p-2 rounded-md border border-stone-200 text-stone-600 hover:bg-stone-100 transition-colors"
             title={isFullscreen ? "ออกจากเต็มจอ" : "แสดงเต็มจอ"}
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -603,10 +622,10 @@ export default function VisualSiteEditor({
             type="button"
             disabled={isPending}
             onClick={() => onSave()}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-900/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-medium text-xs sm:text-sm transition-all"
           >
             <Save className="w-4 h-4" />
-            <span>{isPending ? "กำลังบันทึก..." : "เผยแพร่ & บันทึก"}</span>
+            <span className="whitespace-nowrap">{isPending ? "กำลังบันทึก..." : "เผยแพร่ & บันทึก"}</span>
           </button>
         </div>
       </header>
@@ -614,31 +633,21 @@ export default function VisualSiteEditor({
       {/* ---------------- MAIN WORKSPACE (CANVAS + SIDEBAR) ---------------- */}
       <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
         {/* ===================== CANVAS (LIVE WEBSITE) ===================== */}
-        <main className="flex-1 bg-slate-200/70 overflow-y-auto p-4 sm:p-8 flex justify-center items-start">
+        <main className="flex-1 min-w-0 bg-stone-100 overflow-y-auto overflow-x-hidden p-4 sm:p-6">
+          <p className="mb-3 text-xs text-stone-500 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="flex items-center gap-1.5">
+              <Pencil className="w-3.5 h-3.5 text-[#D32F2F]" />
+              คลิกที่ข้อความใดก็ได้เพื่อพิมพ์แก้ไข
+            </span>
+            <span>ชี้ที่รูปแล้วกด “เปลี่ยนรูปภาพ”</span>
+            <span>คลิกพื้นที่ว่างของแต่ละส่วนเพื่อย้าย / ซ่อน</span>
+            <span className="text-stone-700">แก้เสร็จแล้วกด “เผยแพร่ &amp; บันทึก”</span>
+          </p>
+          <div ref={(el) => { canvasRef.current = el; }} className="w-full">
           <div
-            className={`bg-white rounded-2xl shadow-2xl transition-all duration-300 min-h-full border border-slate-300 flex flex-col ${
-              device === "desktop"
-                ? "w-full max-w-7xl"
-                : device === "tablet"
-                  ? "w-[768px] max-w-full"
-                  : "w-[390px] max-w-full"
-            }`}
+            className="bg-white border border-stone-200 flex flex-col mx-auto origin-top-left"
+            style={{ width: frameWidth, zoom: canvasScale }}
           >
-            {/* Mock browser header */}
-            <div className="bg-slate-100 border-b border-slate-200 px-4 py-2.5 rounded-t-2xl flex items-center justify-between gap-4 text-xs text-slate-500">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-              </div>
-              <div className="px-3 py-1 bg-white rounded-md border border-slate-200 text-slate-600 font-mono text-[11px] truncate max-w-xs">
-                https://5augusttransport.com
-              </div>
-              <span className="text-[11px] text-slate-400 font-semibold">
-                {device.toUpperCase()} MODE
-              </span>
-            </div>
-
             {/* SECTIONS RENDERING */}
             <EditorProvider value={editorApi}>
               <div className="flex-1 divide-y divide-transparent">
@@ -655,7 +664,7 @@ export default function VisualSiteEditor({
                     key={s.key}
                     onClick={() => {
                       setSelectedKey(s.key);
-                      if (isCustom) setSidebarTab("properties");
+                      setSidebarTab("properties");
                     }}
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -684,8 +693,8 @@ export default function VisualSiteEditor({
                   >
                     {/* Visual Drop Indicator */}
                     {dragOverIndex === index && (
-                      <div className="absolute inset-x-0 -top-3 h-6 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 rounded-full z-40 shadow-2xl shadow-blue-500/60 flex items-center justify-center animate-pulse pointer-events-none">
-                        <span className="px-4 py-0.5 bg-white text-blue-700 text-xs font-black rounded-full shadow-md flex items-center gap-1.5">
+                      <div className="absolute inset-x-0 -top-3 h-6 bg-blue-600 rounded-full z-40 flex items-center justify-center pointer-events-none">
+                        <span className="px-4 py-0.5 bg-white text-blue-700 text-xs font-medium rounded-full flex items-center gap-1.5">
                           <GripVertical className="w-3.5 h-3.5" /> วางที่นี่เพื่อย้ายตำแหน่ง (Drop Here)
                         </span>
                       </div>
@@ -706,7 +715,7 @@ export default function VisualSiteEditor({
                             dragFromIndex.current = null;
                             setDragOverIndex(null);
                           }}
-                          className="absolute -top-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-30 cursor-grab active:cursor-grabbing shadow-md hover:scale-125 transition-transform"
+                          className="absolute -top-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-30 cursor-grab active:cursor-grabbing transition-transform"
                           title="คลิกลากมุมกรอบเพื่อสลับตำแหน่งส่วนนี้"
                         />
                         <span
@@ -721,7 +730,7 @@ export default function VisualSiteEditor({
                             dragFromIndex.current = null;
                             setDragOverIndex(null);
                           }}
-                          className="absolute -top-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-30 cursor-grab active:cursor-grabbing shadow-md hover:scale-125 transition-transform"
+                          className="absolute -top-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-30 cursor-grab active:cursor-grabbing transition-transform"
                           title="คลิกลากมุมกรอบเพื่อสลับตำแหน่งส่วนนี้"
                         />
                         <span
@@ -736,7 +745,7 @@ export default function VisualSiteEditor({
                             dragFromIndex.current = null;
                             setDragOverIndex(null);
                           }}
-                          className="absolute -bottom-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-30 cursor-grab active:cursor-grabbing shadow-md hover:scale-125 transition-transform"
+                          className="absolute -bottom-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-30 cursor-grab active:cursor-grabbing transition-transform"
                           title="คลิกลากมุมกรอบเพื่อสลับตำแหน่งส่วนนี้"
                         />
                         <span
@@ -751,7 +760,7 @@ export default function VisualSiteEditor({
                             dragFromIndex.current = null;
                             setDragOverIndex(null);
                           }}
-                          className="absolute -bottom-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-30 cursor-grab active:cursor-grabbing shadow-md hover:scale-125 transition-transform"
+                          className="absolute -bottom-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-30 cursor-grab active:cursor-grabbing transition-transform"
                           title="คลิกลากมุมกรอบเพื่อสลับตำแหน่งส่วนนี้"
                         />
                       </>
@@ -759,10 +768,10 @@ export default function VisualSiteEditor({
 
                     {/* Left Reorder Handle & Section Label (DRAGGABLE + QUICK MOVE) */}
                     <div
-                      className={`absolute left-3 top-3 z-30 flex items-center gap-1.5 p-1 rounded-xl shadow-xl transition-all select-none ${
+                      className={`absolute left-3 top-3 z-30 flex items-center gap-1.5 p-1 rounded-md transition-all select-none ${
                         isSelected
-                          ? "bg-blue-600 text-white opacity-100 ring-2 ring-white"
-                          : "bg-slate-900/90 text-white opacity-85 hover:opacity-100 hover:scale-105"
+                          ? "bg-blue-600 text-white opacity-100 "
+                          : "bg-stone-900/90 text-white opacity-85 hover:opacity-100 "
                       }`}
                     >
                       <div
@@ -777,12 +786,12 @@ export default function VisualSiteEditor({
                           dragFromIndex.current = null;
                           setDragOverIndex(null);
                         }}
-                        className="flex items-center gap-1.5 px-2 py-1 cursor-grab active:cursor-grabbing hover:bg-white/10 rounded-lg text-xs font-black"
+                        className="flex items-center gap-1.5 px-2 py-1 cursor-grab active:cursor-grabbing hover:bg-white/10 rounded-md text-xs font-medium"
                         title="กดค้างแล้วลากเพื่อขยับตำแหน่ง (Drag to Reorder)"
                       >
-                        <GripVertical className="w-4 h-4 text-amber-300 animate-pulse" />
+                        <GripVertical className="w-4 h-4 text-amber-300" />
                         <span>{sectionLabel(s.key, layout.customBlocks)}</span>
-                        {!s.visible && <span className="text-[10px] text-amber-300 font-semibold">(ซ่อน)</span>}
+                        {!s.visible && <span className="text-[10px] text-amber-300 font-normal">(ซ่อน)</span>}
                       </div>
 
                       <div className="w-px h-4 bg-white/20" />
@@ -816,10 +825,10 @@ export default function VisualSiteEditor({
 
                     {/* Floating Toolbar on Hover / Selection (Google Sites Style) */}
                     <div
-                      className={`absolute right-3 top-3 z-30 flex items-center gap-1 p-1 rounded-xl bg-white/95 backdrop-blur-sm border border-slate-300 shadow-xl transition-all ${
+                      className={`absolute right-3 top-3 z-30 flex items-center gap-1 p-1 rounded-md bg-white/95 border border-stone-300 transition-all ${
                         isSelected
                           ? "opacity-100 scale-100"
-                          : "opacity-0 group-hover:opacity-100 scale-95 group-hover:scale-100"
+                          : "opacity-0 group-hover:opacity-100 scale-95 "
                       }`}
                     >
                       {/* Drag Handle on Toolbar */}
@@ -835,7 +844,7 @@ export default function VisualSiteEditor({
                           dragFromIndex.current = null;
                           setDragOverIndex(null);
                         }}
-                        className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 cursor-grab active:cursor-grabbing transition-colors"
+                        className="p-1.5 rounded-md text-blue-600 hover:bg-blue-50 cursor-grab active:cursor-grabbing transition-colors"
                         title="คลิกค้างแล้วลากเพื่อสลับตำแหน่ง (Drag to Reorder)"
                       >
                         <GripVertical className="w-4 h-4" />
@@ -851,7 +860,7 @@ export default function VisualSiteEditor({
                               onFieldChange("heroImageUrl", url);
                             });
                           }}
-                          className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50"
+                          className="p-1.5 rounded-md text-blue-600 hover:bg-blue-50"
                           title="อัปโหลด / เปลี่ยนรูปภาพพื้นหลัง Hero"
                         >
                           <ImagePlus className="w-3.5 h-3.5" />
@@ -866,7 +875,7 @@ export default function VisualSiteEditor({
                               if (blockId) updateBlockField(blockId, { src: url });
                             });
                           }}
-                          className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50"
+                          className="p-1.5 rounded-md text-blue-600 hover:bg-blue-50"
                           title="อัปโหลดรูปภาพใหม่"
                         >
                           <ImagePlus className="w-3.5 h-3.5" />
@@ -881,7 +890,7 @@ export default function VisualSiteEditor({
                           e.stopPropagation();
                           handleMoveSection(index, -1);
                         }}
-                        className="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 disabled:opacity-30"
+                        className="p-1.5 rounded-md text-stone-700 hover:bg-stone-100 disabled:opacity-30"
                         title="เลื่อนขึ้น"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
@@ -895,13 +904,13 @@ export default function VisualSiteEditor({
                           e.stopPropagation();
                           handleMoveSection(index, 1);
                         }}
-                        className="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 disabled:opacity-30"
+                        className="p-1.5 rounded-md text-stone-700 hover:bg-stone-100 disabled:opacity-30"
                         title="เลื่อนลง"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
 
-                      <div className="w-px h-4 bg-slate-200 mx-0.5" />
+                      <div className="w-px h-4 bg-stone-200 mx-0.5" />
 
                       {/* Toggle Visibility */}
                       <button
@@ -910,8 +919,8 @@ export default function VisualSiteEditor({
                           e.stopPropagation();
                           handleToggleVisible(s.key);
                         }}
-                        className={`p-1.5 rounded-lg transition-colors ${
-                          s.visible ? "text-slate-700 hover:bg-slate-100" : "text-amber-600 bg-amber-50"
+                        className={`p-1.5 rounded-md transition-colors ${
+                          s.visible ? "text-stone-700 hover:bg-stone-100" : "text-amber-600 bg-amber-50"
                         }`}
                         title={s.visible ? "ซ่อนส่วนนี้" : "เปิดแสดงส่วนนี้"}
                       >
@@ -925,7 +934,7 @@ export default function VisualSiteEditor({
                           e.stopPropagation();
                           handleDuplicateBlock(s.key);
                         }}
-                        className="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100"
+                        className="p-1.5 rounded-md text-stone-700 hover:bg-stone-100"
                         title="คัดลอกบล็อกนี้ (Duplicate)"
                       >
                         <Copy className="w-3.5 h-3.5" />
@@ -938,7 +947,7 @@ export default function VisualSiteEditor({
                           e.stopPropagation();
                           handleDeleteBlock(s.key);
                         }}
-                        className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                        className="p-1.5 rounded-md text-rose-600 hover:bg-rose-50"
                         title="ลบส่วนนี้"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -961,13 +970,13 @@ export default function VisualSiteEditor({
                             }}
                           />
                         ) : (
-                          <div className="p-8 text-center text-slate-400 bg-slate-50">
+                          <div className="p-8 text-center text-stone-400 bg-stone-50">
                             บล็อกเนื้อหาว่าง
                           </div>
                         )
                       ) : (
                         builtin[s.key as SectionKey] ?? (
-                          <div className="p-8 text-center text-slate-400">
+                          <div className="p-8 text-center text-stone-400">
                             ส่วนเนื้อหา: {s.key}
                           </div>
                         )
@@ -982,7 +991,7 @@ export default function VisualSiteEditor({
                           e.stopPropagation();
                           handleAddBlock("text", "h2", index);
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-lg hover:scale-105 transition-all"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition-all"
                         title="แทรกบล็อกใหม่ตรงนี้"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -995,19 +1004,20 @@ export default function VisualSiteEditor({
             </div>
             </EditorProvider>
           </div>
+          </div>
         </main>
 
         {/* ===================== RIGHT SIDEBAR (GOOGLE SITES STYLE) ===================== */}
-        <aside className="w-full md:w-80 lg:w-96 bg-white border-l border-slate-200 flex flex-col shrink-0 h-auto md:h-full shadow-lg">
+        <aside className="w-full md:w-72 xl:w-80 2xl:w-96 bg-white border-l border-stone-200 flex flex-col shrink-0 h-auto md:h-full">
           {/* Sidebar Tabs */}
-          <div className="flex border-b border-slate-200 bg-slate-50">
+          <div className="flex border-b border-stone-200 bg-stone-50">
             <button
               type="button"
               onClick={() => setSidebarTab("insert")}
-              className={`flex-1 py-3 text-center text-xs font-bold border-b-2 transition-all flex items-center justify-center gap-1.5 ${
+              className={`flex-1 py-3 text-center text-xs font-medium border-b-2 transition-all flex items-center justify-center gap-1.5 ${
                 sidebarTab === "insert"
                   ? "border-[#D32F2F] text-[#D32F2F] bg-white"
-                  : "border-transparent text-slate-600 hover:text-slate-900"
+                  : "border-transparent text-stone-600 hover:text-stone-900"
               }`}
             >
               <Plus className="w-4 h-4" />
@@ -1016,10 +1026,10 @@ export default function VisualSiteEditor({
             <button
               type="button"
               onClick={() => setSidebarTab("sections")}
-              className={`flex-1 py-3 text-center text-xs font-bold border-b-2 transition-all flex items-center justify-center gap-1.5 ${
+              className={`flex-1 py-3 text-center text-xs font-medium border-b-2 transition-all flex items-center justify-center gap-1.5 ${
                 sidebarTab === "sections"
                   ? "border-[#D32F2F] text-[#D32F2F] bg-white"
-                  : "border-transparent text-slate-600 hover:text-slate-900"
+                  : "border-transparent text-stone-600 hover:text-stone-900"
               }`}
             >
               <Layers className="w-4 h-4" />
@@ -1028,10 +1038,10 @@ export default function VisualSiteEditor({
             <button
               type="button"
               onClick={() => setSidebarTab("properties")}
-              className={`flex-1 py-3 text-center text-xs font-bold border-b-2 transition-all flex items-center justify-center gap-1.5 ${
+              className={`flex-1 py-3 text-center text-xs font-medium border-b-2 transition-all flex items-center justify-center gap-1.5 ${
                 sidebarTab === "properties"
                   ? "border-[#D32F2F] text-[#D32F2F] bg-white"
-                  : "border-transparent text-slate-600 hover:text-slate-900"
+                  : "border-transparent text-stone-600 hover:text-stone-900"
               }`}
             >
               <Pencil className="w-4 h-4" />
@@ -1046,45 +1056,46 @@ export default function VisualSiteEditor({
               <div className="space-y-6">
                 {/* Basic Elements */}
                 <div>
-                  <h4 className="text-xs font-black text-slate-400 uppercase tracking-wider mb-3">
+                  <h4 className="text-xs font-medium text-stone-400 mb-3">
                     องค์ประกอบพื้นฐาน
                   </h4>
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
                       onClick={() => handleAddBlock("text", "h1")}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
+                      className="p-3.5 rounded-md border border-stone-200 bg-stone-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
                     >
-                      <Type className="w-5 h-5 text-slate-600 group-hover:text-[#D32F2F]" />
-                      <span className="text-xs font-bold text-slate-800">หัวข้อใหญ่ (H1)</span>
-                      <span className="text-[10px] text-slate-500">สำหรับหัวข้อเด่น</span>
+                      <Type className="w-5 h-5 text-stone-600 group-hover:text-[#D32F2F]" />
+                      <span className="text-xs font-medium text-stone-800">หัวข้อใหญ่ (H1)</span>
+                      <span className="text-[10px] text-stone-500">สำหรับหัวข้อเด่น</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleAddBlock("text", "h2")}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
+                      className="p-3.5 rounded-md border border-stone-200 bg-stone-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
                     >
-                      <Type className="w-5 h-5 text-slate-600 group-hover:text-[#D32F2F]" />
-                      <span className="text-xs font-bold text-slate-800">หัวข้อย่อย (H2)</span>
-                      <span className="text-[10px] text-slate-500">สำหรับแบ่งหมวด</span>
+                      <Type className="w-5 h-5 text-stone-600 group-hover:text-[#D32F2F]" />
+                      <span className="text-xs font-medium text-stone-800">หัวข้อย่อย (H2)</span>
+                      <span className="text-[10px] text-stone-500">สำหรับแบ่งหมวด</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleAddBlock("text", "p")}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
+                      className="p-3.5 rounded-md border border-stone-200 bg-stone-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
                     >
-                      <Type className="w-5 h-5 text-slate-600 group-hover:text-[#D32F2F]" />
-                      <span className="text-xs font-bold text-slate-800">กล่องข้อความ (P)</span>
-                      <span className="text-[10px] text-slate-500">คำอธิบายยาว</span>
+                      <Type className="w-5 h-5 text-stone-600 group-hover:text-[#D32F2F]" />
+                      <span className="text-xs font-medium text-stone-800">กล่องข้อความ (P)</span>
+                      <span className="text-[10px] text-stone-500">คำอธิบายยาว</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => {
                         handleUploadImage((url) => {
-                          const block = { ...createBlock("image"), src: url };
+                          const block = createBlock("image");
+                          (block as any).src = url;
                           const key = blockKey(block.id);
                           commitLayout({
                             ...layout,
@@ -1095,54 +1106,54 @@ export default function VisualSiteEditor({
                           setSidebarTab("properties");
                         });
                       }}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
+                      className="p-3.5 rounded-md border border-stone-200 bg-stone-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
                     >
-                      <ImageIcon className="w-5 h-5 text-slate-600 group-hover:text-[#D32F2F]" />
-                      <span className="text-xs font-bold text-slate-800">รูปภาพ (Image)</span>
-                      <span className="text-[10px] text-blue-600 font-semibold">+ อัปโหลดภาพจากเครื่อง</span>
+                      <ImageIcon className="w-5 h-5 text-stone-600 group-hover:text-[#D32F2F]" />
+                      <span className="text-xs font-medium text-stone-800">รูปภาพ (Image)</span>
+                      <span className="text-[10px] text-blue-600 font-normal">+ อัปโหลดภาพจากเครื่อง</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleAddBlock("button")}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
+                      className="p-3.5 rounded-md border border-stone-200 bg-stone-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
                     >
-                      <MousePointerClick className="w-5 h-5 text-slate-600 group-hover:text-[#D32F2F]" />
-                      <span className="text-xs font-bold text-slate-800">ปุ่มกด (Button)</span>
-                      <span className="text-[10px] text-slate-500">ลิงก์ติดต่อ/สมัคร</span>
+                      <MousePointerClick className="w-5 h-5 text-stone-600 group-hover:text-[#D32F2F]" />
+                      <span className="text-xs font-medium text-stone-800">ปุ่มกด (Button)</span>
+                      <span className="text-[10px] text-stone-500">ลิงก์ติดต่อ/สมัคร</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleAddBlock("divider")}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
+                      className="p-3.5 rounded-md border border-stone-200 bg-stone-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex flex-col gap-1.5"
                     >
-                      <Minus className="w-5 h-5 text-slate-600 group-hover:text-[#D32F2F]" />
-                      <span className="text-xs font-bold text-slate-800">เส้นคั่น (Divider)</span>
-                      <span className="text-[10px] text-slate-500">แบ่งสัดส่วน</span>
+                      <Minus className="w-5 h-5 text-stone-600 group-hover:text-[#D32F2F]" />
+                      <span className="text-xs font-medium text-stone-800">เส้นคั่น (Divider)</span>
+                      <span className="text-[10px] text-stone-500">แบ่งสัดส่วน</span>
                     </button>
                   </div>
                 </div>
 
                 {/* Content Blocks (Google Sites Style Layout Presets) */}
                 <div>
-                  <h4 className="text-xs font-black text-slate-400 uppercase tracking-wider mb-3">
+                  <h4 className="text-xs font-medium text-stone-400 mb-3">
                     บล็อกเนื้อหาสำเร็จรูป (Content Blocks)
                   </h4>
                   <div className="space-y-2.5">
                     <button
                       type="button"
                       onClick={() => handleAddBlock("callout")}
-                      className="w-full p-4 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex items-center gap-3.5"
+                      className="w-full p-4 rounded-md border border-stone-200 bg-stone-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex items-center gap-3.5"
                     >
-                      <div className="w-10 h-10 rounded-xl bg-red-100 text-[#D32F2F] flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-md bg-red-100 text-[#D32F2F] flex items-center justify-center shrink-0">
                         <Megaphone className="w-5 h-5" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <span className="block text-xs font-bold text-slate-900 group-hover:text-[#D32F2F]">
+                        <span className="block text-xs font-medium text-stone-900 group-hover:text-[#D32F2F]">
                           แบนเนอร์ประกาศสำคัญ (Callout Banner)
                         </span>
-                        <span className="block text-[11px] text-slate-500 truncate">
+                        <span className="block text-[11px] text-stone-500 truncate">
                           กล่องข้อความไฮไลท์สีเด่น พร้อมปุ่มกด Call-to-action
                         </span>
                       </div>
@@ -1151,16 +1162,16 @@ export default function VisualSiteEditor({
                     <button
                       type="button"
                       onClick={() => handleAddBlock("features2")}
-                      className="w-full p-4 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex items-center gap-3.5"
+                      className="w-full p-4 rounded-md border border-stone-200 bg-stone-50 hover:bg-red-50 hover:border-red-300 text-left transition-all group flex items-center gap-3.5"
                     >
-                      <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-md bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
                         <Columns className="w-5 h-5" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <span className="block text-xs font-bold text-slate-900 group-hover:text-blue-700">
+                        <span className="block text-xs font-medium text-stone-900 group-hover:text-blue-700">
                           บล็อก 2 คอลัมน์ (2 Columns Grid)
                         </span>
-                        <span className="block text-[11px] text-slate-500 truncate">
+                        <span className="block text-[11px] text-stone-500 truncate">
                           จัดวาง 2 ฝั่งคู่กัน รูปภาพ + หัวข้อ + คำอธิบาย
                         </span>
                       </div>
@@ -1169,7 +1180,7 @@ export default function VisualSiteEditor({
                     <button
                       type="button"
                       onClick={() => handleAddBlock("spacer")}
-                      className="w-full p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-white text-center text-xs font-bold text-slate-600 hover:text-[#D32F2F] transition-all"
+                      className="w-full p-3 rounded-md border border-dashed border-stone-300 bg-stone-50 hover:bg-white text-center text-xs font-medium text-stone-600 hover:text-[#D32F2F] transition-all"
                     >
                       + เพิ่มช่องว่างระยะห่าง (Spacer)
                     </button>
@@ -1181,7 +1192,7 @@ export default function VisualSiteEditor({
             {/* ----------------- TAB 2: SECTIONS LIST ----------------- */}
             {sidebarTab === "sections" && (
               <div className="space-y-3">
-                <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                <div className="p-3 rounded-md bg-blue-50 border border-blue-200">
                   <p className="text-xs text-blue-900 font-medium leading-relaxed flex items-start gap-1.5">
                     <GripVertical className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                     <span>
@@ -1226,31 +1237,31 @@ export default function VisualSiteEditor({
                           setDragOverIndex(null);
                         }}
                         onClick={() => setSelectedKey(s.key)}
-                        className={`group relative flex items-center gap-2 p-2.5 rounded-xl border transition-all cursor-grab active:cursor-grabbing select-none ${
+                        className={`group relative flex items-center gap-2 p-2.5 rounded-md border transition-all cursor-grab active:cursor-grabbing select-none ${
                           isDragOver
-                            ? "bg-blue-100 border-2 border-blue-600 scale-[1.02] shadow-md ring-2 ring-blue-300"
+                            ? "bg-blue-100 border-2 border-blue-600 scale-[1.02] "
                             : isSelected
-                            ? "bg-blue-50 border-blue-400 shadow-sm"
-                            : "bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300"
+                            ? "bg-blue-50 border-blue-400 "
+                            : "bg-white border-stone-200 hover:bg-stone-50 hover:border-stone-300"
                         }`}
                       >
                         {isDragOver && (
-                          <div className="absolute -top-2 left-4 px-2 py-0.5 bg-blue-600 text-white text-[10px] font-black rounded-full shadow pointer-events-none">
+                          <div className="absolute -top-2 left-4 px-2 py-0.5 bg-blue-600 text-white text-[10px] font-medium rounded-full pointer-events-none">
                             ย้ายมาตรงนี้
                           </div>
                         )}
 
                         {/* Grip Handle */}
-                        <div className="text-slate-400 group-hover:text-blue-600 transition-colors">
+                        <div className="text-stone-400 group-hover:text-blue-600 transition-colors">
                           <GripVertical className="w-4 h-4" />
                         </div>
 
-                        <span className="w-6 h-6 rounded-md bg-slate-100 text-slate-600 text-xs font-bold flex items-center justify-center shrink-0">
+                        <span className="w-6 h-6 rounded-md bg-stone-100 text-stone-600 text-xs font-medium flex items-center justify-center shrink-0">
                           {idx + 1}
                         </span>
                         <span
-                          className={`flex-1 text-xs font-bold truncate ${
-                            s.visible ? "text-slate-800" : "text-slate-400 line-through"
+                          className={`flex-1 text-xs font-medium truncate ${
+                            s.visible ? "text-stone-800" : "text-stone-400 line-through"
                           }`}
                         >
                           {sectionLabel(s.key, layout.customBlocks)}
@@ -1261,7 +1272,7 @@ export default function VisualSiteEditor({
                             type="button"
                             disabled={idx === 0}
                             onClick={() => handleMoveSection(idx, -1)}
-                            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-20"
+                            className="p-1 rounded text-stone-400 hover:text-stone-700 hover:bg-stone-100 disabled:opacity-20"
                             title="เลื่อนขึ้น"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -1270,7 +1281,7 @@ export default function VisualSiteEditor({
                             type="button"
                             disabled={idx === layout.sections.length - 1}
                             onClick={() => handleMoveSection(idx, 1)}
-                            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-20"
+                            className="p-1 rounded text-stone-400 hover:text-stone-700 hover:bg-stone-100 disabled:opacity-20"
                             title="เลื่อนลง"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -1278,7 +1289,7 @@ export default function VisualSiteEditor({
                           <button
                             type="button"
                             onClick={() => handleToggleVisible(s.key)}
-                            className={`p-1 rounded ${s.visible ? "text-slate-500" : "text-amber-600"}`}
+                            className={`p-1 rounded ${s.visible ? "text-stone-500" : "text-amber-600"}`}
                             title={s.visible ? "ซ่อน" : "แสดง"}
                           >
                             {s.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -1296,19 +1307,19 @@ export default function VisualSiteEditor({
               <div className="space-y-4">
                 {selectedCustomBlock ? (
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                    <div className="flex items-center justify-between pb-2 border-b border-stone-200">
                       <div>
-                        <span className="text-[10px] font-black uppercase text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
+                        <span className="text-[10px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
                           บล็อกที่เลือก
                         </span>
-                        <h4 className="text-sm font-black text-slate-900 mt-1">
+                        <h4 className="text-sm font-medium text-stone-900 mt-1">
                           {sectionLabel(blockKey(selectedCustomBlock.id), layout.customBlocks)}
                         </h4>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleDeleteBlock(blockKey(selectedCustomBlock.id))}
-                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg text-xs"
+                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-md text-xs"
                         title="ลบบล็อกนี้"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1319,7 +1330,7 @@ export default function VisualSiteEditor({
                     {selectedCustomBlock.type === "text" && (
                       <div className="space-y-3">
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             ขนาดและระดับข้อความ
                           </span>
                           <select
@@ -1329,7 +1340,7 @@ export default function VisualSiteEditor({
                                 variant: e.target.value as TextVariant,
                               })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs font-medium"
                           >
                             <option value="h1">หัวข้อใหญ่ (H1)</option>
                             <option value="h2">หัวข้อรอง (H2)</option>
@@ -1338,7 +1349,7 @@ export default function VisualSiteEditor({
                         </label>
 
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             การจัดตำแหน่ง
                           </span>
                           <select
@@ -1348,7 +1359,7 @@ export default function VisualSiteEditor({
                                 align: e.target.value as "left" | "center" | "right",
                               })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs font-medium"
                           >
                             <option value="left">ชิดซ้าย (Left)</option>
                             <option value="center">กึ่งกลาง (Center)</option>
@@ -1357,7 +1368,7 @@ export default function VisualSiteEditor({
                         </label>
 
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             ข้อความ
                           </span>
                           <textarea
@@ -1366,7 +1377,7 @@ export default function VisualSiteEditor({
                             onChange={(e) =>
                               updateBlockField(selectedCustomBlock.id, { text: e.target.value })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:bg-white"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs focus:bg-white"
                           />
                         </label>
                       </div>
@@ -1376,7 +1387,7 @@ export default function VisualSiteEditor({
                     {selectedCustomBlock.type === "image" && (
                       <div className="space-y-3">
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             รูปภาพ (Image)
                           </span>
                           <div className="flex gap-2">
@@ -1387,7 +1398,7 @@ export default function VisualSiteEditor({
                                 updateBlockField(selectedCustomBlock.id, { src: e.target.value })
                               }
                               placeholder="/images/hero.jpg หรือ URL"
-                              className="flex-1 px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                              className="flex-1 px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                             />
                             <button
                               type="button"
@@ -1397,7 +1408,7 @@ export default function VisualSiteEditor({
                                   updateBlockField(selectedCustomBlock.id, { src: url })
                                 )
                               }
-                              className="px-3 py-2 bg-[#D32F2F] text-white rounded-lg text-xs font-bold hover:bg-[#B71C1C]"
+                              className="px-3 py-2 bg-[#D32F2F] text-white rounded-md text-xs font-medium hover:bg-[#B71C1C]"
                             >
                               <Upload className="w-3.5 h-3.5" />
                             </button>
@@ -1405,7 +1416,7 @@ export default function VisualSiteEditor({
                         </label>
 
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             ความกว้างรูป
                           </span>
                           <select
@@ -1415,7 +1426,7 @@ export default function VisualSiteEditor({
                                 width: e.target.value as "narrow" | "medium" | "wide" | "full",
                               })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs font-medium"
                           >
                             <option value="narrow">แคบ (Narrow)</option>
                             <option value="medium">ปานกลาง (Medium)</option>
@@ -1430,7 +1441,7 @@ export default function VisualSiteEditor({
                     {selectedCustomBlock.type === "button" && (
                       <div className="space-y-3">
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             ข้อความบนปุ่ม
                           </span>
                           <input
@@ -1439,12 +1450,12 @@ export default function VisualSiteEditor({
                             onChange={(e) =>
                               updateBlockField(selectedCustomBlock.id, { label: e.target.value })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                           />
                         </label>
 
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             ลิงก์ปลายทาง (URL หรือ #section)
                           </span>
                           <input
@@ -1453,12 +1464,12 @@ export default function VisualSiteEditor({
                             onChange={(e) =>
                               updateBlockField(selectedCustomBlock.id, { href: e.target.value })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                           />
                         </label>
 
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             สไตล์สีปุ่ม
                           </span>
                           <select
@@ -1468,7 +1479,7 @@ export default function VisualSiteEditor({
                                 variant: e.target.value as "red" | "dark" | "outline",
                               })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs font-medium"
                           >
                             <option value="red">สีแดง (Red Brand)</option>
                             <option value="dark">สีเข้ม (Dark)</option>
@@ -1482,7 +1493,7 @@ export default function VisualSiteEditor({
                     {selectedCustomBlock.type === "callout" && (
                       <div className="space-y-3">
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             ป้ายกำกับ (Badge)
                           </span>
                           <input
@@ -1491,12 +1502,12 @@ export default function VisualSiteEditor({
                             onChange={(e) =>
                               updateBlockField(selectedCustomBlock.id, { badge: e.target.value })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                           />
                         </label>
 
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             หัวข้อประกาศ
                           </span>
                           <input
@@ -1505,12 +1516,12 @@ export default function VisualSiteEditor({
                             onChange={(e) =>
                               updateBlockField(selectedCustomBlock.id, { title: e.target.value })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                           />
                         </label>
 
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             รายละเอียด
                           </span>
                           <textarea
@@ -1519,12 +1530,12 @@ export default function VisualSiteEditor({
                             onChange={(e) =>
                               updateBlockField(selectedCustomBlock.id, { text: e.target.value })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                           />
                         </label>
 
                         <label className="block">
-                          <span className="text-xs font-bold text-slate-700 block mb-1">
+                          <span className="text-xs font-medium text-stone-700 block mb-1">
                             ข้อความบนปุ่ม
                           </span>
                           <input
@@ -1533,7 +1544,7 @@ export default function VisualSiteEditor({
                             onChange={(e) =>
                               updateBlockField(selectedCustomBlock.id, { buttonLabel: e.target.value })
                             }
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                            className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                           />
                         </label>
                       </div>
@@ -1542,7 +1553,7 @@ export default function VisualSiteEditor({
                     {/* FEATURES2 PROPERTIES */}
                     {selectedCustomBlock.type === "features2" && (
                       <div className="space-y-3">
-                        <h5 className="text-xs font-bold text-slate-800 border-b pb-1">
+                        <h5 className="text-xs font-medium text-stone-800 border-b pb-1">
                           ฝั่งซ้าย (Left Column)
                         </h5>
                         <input
@@ -1552,7 +1563,7 @@ export default function VisualSiteEditor({
                             updateBlockField(selectedCustomBlock.id, { leftTitle: e.target.value })
                           }
                           placeholder="หัวข้อฝั่งซ้าย"
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                          className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                         />
                         <textarea
                           rows={2}
@@ -1561,10 +1572,10 @@ export default function VisualSiteEditor({
                             updateBlockField(selectedCustomBlock.id, { leftText: e.target.value })
                           }
                           placeholder="คำอธิบายฝั่งซ้าย"
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                          className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                         />
 
-                        <h5 className="text-xs font-bold text-slate-800 border-b pb-1 pt-2">
+                        <h5 className="text-xs font-medium text-stone-800 border-b pb-1 pt-2">
                           ฝั่งขวา (Right Column)
                         </h5>
                         <input
@@ -1574,7 +1585,7 @@ export default function VisualSiteEditor({
                             updateBlockField(selectedCustomBlock.id, { rightTitle: e.target.value })
                           }
                           placeholder="หัวข้อฝั่งขวา"
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                          className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                         />
                         <textarea
                           rows={2}
@@ -1583,16 +1594,68 @@ export default function VisualSiteEditor({
                             updateBlockField(selectedCustomBlock.id, { rightText: e.target.value })
                           }
                           placeholder="คำอธิบายฝั่งขวา"
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs"
+                          className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-xs"
                         />
                       </div>
                     )}
                   </div>
+                ) : selectedKey && layout.sections.some((s) => s.key === selectedKey) ? (
+                  (() => {
+                    const idx = layout.sections.findIndex((s) => s.key === selectedKey);
+                    const sec = layout.sections[idx];
+                    return (
+                      <div className="space-y-5">
+                        <div className="pb-3 border-b border-stone-200">
+                          <span className="text-[11px] text-stone-500">ส่วนที่เลือก</span>
+                          <h4 className="text-sm font-medium text-stone-900 mt-0.5">
+                            {sectionLabel(sec.key, layout.customBlocks)}
+                          </h4>
+                        </div>
+
+                        <div className="space-y-2 text-xs text-stone-600 leading-relaxed">
+                          <p className="text-stone-900 font-medium">วิธีแก้ไขส่วนนี้</p>
+                          <p>1. คลิกที่ข้อความบนหน้าจอด้านซ้าย แล้วพิมพ์แก้ไขได้ทันที (ข้อความที่แก้ได้จะมีเส้นประเมื่อชี้)</p>
+                          <p>2. รูปภาพ: ชี้ที่รูปแล้วกดปุ่ม “เปลี่ยนรูปภาพ”</p>
+                          <p>3. กด “เผยแพร่ &amp; บันทึก” ด้านบนเมื่อแก้เสร็จ</p>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={idx <= 0}
+                            onClick={() => handleMoveSection(idx, -1)}
+                            className="px-3 py-2 rounded-md border border-stone-200 text-xs text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+                          >
+                            ↑ ย้ายขึ้น
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx >= layout.sections.length - 1}
+                            onClick={() => handleMoveSection(idx, 1)}
+                            className="px-3 py-2 rounded-md border border-stone-200 text-xs text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+                          >
+                            ↓ ย้ายลง
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleVisible(sec.key)}
+                            className="col-span-2 px-3 py-2 rounded-md border border-stone-200 text-xs text-stone-700 hover:bg-stone-50"
+                          >
+                            {sec.visible ? "ซ่อนส่วนนี้จากหน้าเว็บ" : "แสดงส่วนนี้บนหน้าเว็บ"}
+                          </button>
+                        </div>
+
+                        <p className="text-[11px] text-stone-400 leading-relaxed">
+                          ข้อมูลบางอย่าง เช่น ประเภทรถ อัตราค่าขนส่ง และก้าวสำคัญ แก้ไขได้ที่โหมด “ผังและอัตราค่าขนส่ง” หรือแท็บ “ก้าวสำคัญ”
+                        </p>
+                      </div>
+                    );
+                  })()
                 ) : (
-                  <div className="text-center py-10 px-4 text-slate-500">
-                    <Pencil className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    <p className="text-xs font-bold text-slate-700">คลิกเลือกบล็อกที่ต้องการแก้ไข</p>
-                    <p className="text-[11px] text-slate-400 mt-1">
+                  <div className="text-center py-10 px-4 text-stone-500">
+                    <Pencil className="w-8 h-8 text-stone-300 mx-auto mb-2" />
+                    <p className="text-xs font-medium text-stone-700">คลิกเลือกบล็อกที่ต้องการแก้ไข</p>
+                    <p className="text-[11px] text-stone-400 mt-1">
                       คลิกบล็อกใดๆ บนผืนผ้าใบทางซ้าย หรือเลือกจากแท็บ &quot;ส่วนหน้าเว็บ&quot;
                     </p>
                   </div>

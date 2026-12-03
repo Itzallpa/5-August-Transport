@@ -1,13 +1,13 @@
 "use client";
 
+import { escapeHtml } from "@/lib/utils";
 import { useState } from "react";
-import { Phone, ArrowRight } from "lucide-react";
-import SectionHeading from "@/components/ui/SectionHeading";
+import { Calculator, Phone, CheckCircle2, ArrowRight, ShieldCheck, Truck, Users, Award } from "lucide-react";
 import { COMPANY_INFO } from "@/lib/constants";
 import type { SiteContentData } from "@/app/actions/site-content-actions";
 import Swal from "sweetalert2";
 import { DEFAULT_QUOTE_RATES, type QuoteRate, type SiteLayout } from "@/lib/site-layout";
-import { Editable } from "@/components/editor/EditorContext";
+import { Editable, EditText } from "@/components/editor/EditorContext";
 
 const REGIONS = [
   { id: "bkk", name: "กรุงเทพฯ และปริมณฑล" },
@@ -27,6 +27,7 @@ export default function QuoteCalculator({
   rates?: QuoteRate[];
   layout?: SiteLayout;
 }) {
+  const o = layout?.textOverrides;
   const rateList = rates && rates.length > 0 ? rates : DEFAULT_QUOTE_RATES;
   const TRUCK_RATES: Record<string, QuoteRate> = Object.fromEntries(rateList.map((r) => [r.id, r]));
 
@@ -70,32 +71,29 @@ export default function QuoteCalculator({
 
   const handleRequestOfficialQuote = (e: React.FormEvent) => {
     e.preventDefault();
-    const esc = (v: string) => v.replace(/[<>&"']/g, "");
-    const safeName = esc(customerName);
-    const safePhone = esc(customerPhone);
     Swal.fire({
       icon: "success",
       title: "สรุปใบเสนอราคาค่าขนส่ง (ประมาณการ)",
       html: `
         <div style="text-align: left; font-size: 14px; line-height: 1.8;">
-          ${safeName ? `<div style="padding: 4px 0;"><strong>ผู้ติดต่อ:</strong> ${safeName} (${safePhone || "-"})</div>` : ""}
+          ${customerName ? `<div style="padding: 4px 0;"><strong>ผู้ติดต่อ:</strong> ${escapeHtml(customerName)} (${escapeHtml(customerPhone || "-")})</div>` : ""}
           <div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #E2E8F0;">
             <span style="color: #64748B;">ต้นทาง:</span>
-            <strong style="color: #18181B;">${originName}</strong>
+            <strong style="color: #18181B;">${escapeHtml(originName)}</strong>
           </div>
           <div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #E2E8F0;">
             <span style="color: #64748B;">ปลายทาง:</span>
-            <strong style="color: #18181B;">${destName}</strong>
+            <strong style="color: #18181B;">${escapeHtml(destName)}</strong>
           </div>
           <div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #E2E8F0;">
             <span style="color: #64748B;">ประเภทยานพาหนะ:</span>
-            <strong style="color: #18181B;">${truckInfo.label}</strong>
+            <strong style="color: #18181B;">${escapeHtml(truckInfo.label)}</strong>
           </div>
           <div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #E2E8F0;">
             <span style="color: #64748B;">รูปแบบบริการ:</span>
             <strong style="color: ${isUrgent ? "#D97706" : "#18181B"};">${isUrgent ? "งานเร่งด่วนพิเศษ (+20%)" : "บริการมาตรฐาน"}</strong>
           </div>
-          <div style="display: flex; justify-content: space-between; padding: 12px; margin-top: 12px; background-color: #F5F2EC; border-radius: 8px; font-size: 18px; font-weight: bold; color: #C1121F; border: 1px solid #D8D0C2;">
+          <div style="display: flex; justify-content: space-between; padding: 12px; margin-top: 12px; background-color: #FEF2F2; border-radius: 8px; font-size: 18px; font-weight: bold; color: #D32F2F; border: 1px solid #FCA5A5;">
             <span>ประมาณการค่าบริการ:</span>
             <span>~${baseEstimate.toLocaleString()} บาท</span>
           </div>
@@ -107,7 +105,7 @@ export default function QuoteCalculator({
       showCancelButton: true,
       confirmButtonText: "โทรจองคิวรถทันที",
       cancelButtonText: "ปิดหน้าต่าง",
-      confirmButtonColor: "#C1121F",
+      confirmButtonColor: "#D32F2F",
       cancelButtonColor: "#64748B",
     }).then((result) => {
       if (result.isConfirmed) {
@@ -116,119 +114,140 @@ export default function QuoteCalculator({
     });
   };
 
-  const fieldCls =
-    "w-full h-11 px-3 bg-white border border-line text-ink text-sm focus:outline-none focus:border-ink transition-colors";
-  const labelCls = "block text-xs text-muted mb-1.5";
-
   return (
-    <section id="quote" className="py-20 sm:py-28 bg-paper-2">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          index="03"
-          label={<Editable field="t:quote:badge" value={layout?.textOverrides?.["t:quote:badge"] || "ประเมินราคา"} noTransform />}
-          title={<Editable field="quoteTitle" value={quoteTitle} noTransform />}
-          intro={<Editable field="quoteSubtitle" value={quoteSubtitle} multiline noTransform />}
-        />
+    <section id="quote" className="section section-muted">
+      <div className="wrap">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+          <div className="lg:col-span-6">
+            <span className="eyebrow">
+              <Editable field="t:quote:badge" value={layout?.textOverrides?.["t:quote:badge"] || "GET A QUOTE"} noTransform />
+            </span>
+            <h2 className="h2">
+              <Editable field="quoteTitle" value={quoteTitle} noTransform />
+            </h2>
+            <p className="text-xl sm:text-2xl font-normal text-[#57534E] leading-snug mt-3">
+              <Editable field="quoteSubtitle" value={quoteSubtitle} noTransform />
+            </p>
 
-        <div className="grid lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-          {/* Context column */}
-          <div className="lg:col-span-5 lg:pt-2 order-2 lg:order-1">
-            <ol className="border-t border-ink">
-              {[
-                ["เลือกประเภทรถ", "4 ล้อ, 4 ล้อจัมโบ้, 6 ล้อ หรือเหมาคัน"],
-                ["ระบุต้นทาง–ปลายทาง", "ระบบประเมินตามระยะทางระหว่างภาค"],
-                ["รับราคาประมาณการทันที", "ทีมงานโทรยืนยันราคาจริงภายในวันเดียวกัน"],
-              ].map(([t, d], i) => (
-                <li key={t} className="grid grid-cols-[3rem_1fr] py-5 border-b border-line">
-                  <span className="font-mono text-sm text-muted tabular">{String(i + 1).padStart(2, "0")}</span>
-                  <div>
-                    <p className="text-ink font-medium">{t}</p>
-                    <p className="text-sm text-muted mt-0.5">{d}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-6 text-sm text-muted leading-relaxed">
+            <p className="lead mt-6">
               <Editable field="quoteNotice" value={quoteNotice} multiline noTransform />
             </p>
-            <a
-              href={`tel:${phoneRaw}`}
-              className="mt-6 inline-flex items-center gap-2 text-ink font-medium underline underline-offset-4 decoration-line hover:decoration-ink"
-            >
-              <Phone className="w-4 h-4 text-brand" aria-hidden />
-              คุยกับเจ้าหน้าที่โดยตรง {phone}
-            </a>
+
+            <dl className="grid grid-cols-3 gap-6 mt-10 pt-8 border-t border-[#E7E5E4]">
+              <div>
+                <dt className="sr-only">Fleet Vehicles</dt>
+                <dd className="text-3xl sm:text-4xl font-medium text-[#1C1C1C] tracking-tight"><EditText k="quote:stat1:num" def="200+" overrides={o} /></dd>
+                <dd className="text-sm text-[#44403C] mt-1"><EditText k="quote:stat1:th" def="รถในเครือข่ายพร้อมบริการ" overrides={o} /></dd>
+                <dd className="text-xs muted"><EditText k="quote:stat1:en" def="Fleet Vehicles" overrides={o} /></dd>
+              </div>
+              <div>
+                <dt className="sr-only">Corporate Clients</dt>
+                <dd className="text-3xl sm:text-4xl font-medium text-[#1C1C1C] tracking-tight"><EditText k="quote:stat2:num" def="1,000+" overrides={o} /></dd>
+                <dd className="text-sm text-[#44403C] mt-1"><EditText k="quote:stat2:th" def="ลูกค้าองค์กรไว้วางใจ" overrides={o} /></dd>
+                <dd className="text-xs muted"><EditText k="quote:stat2:en" def="Corporate Clients" overrides={o} /></dd>
+              </div>
+              <div>
+                <dt className="sr-only">Successful Deliveries</dt>
+                <dd className="text-3xl sm:text-4xl font-medium text-[#1C1C1C] tracking-tight"><EditText k="quote:stat3:num" def="100K+" overrides={o} /></dd>
+                <dd className="text-sm text-[#44403C] mt-1"><EditText k="quote:stat3:th" def="เที่ยวขนส่งสำเร็จ" overrides={o} /></dd>
+                <dd className="text-xs muted"><EditText k="quote:stat3:en" def="Successful Deliveries" overrides={o} /></dd>
+              </div>
+            </dl>
           </div>
 
-          {/* Calculator */}
-          <form
-            onSubmit={handleRequestOfficialQuote}
-            className="lg:col-span-7 order-1 lg:order-2 bg-white border border-line"
-          >
-            <div className="p-6 sm:p-8 grid sm:grid-cols-2 gap-5">
-              <div className="sm:col-span-2">
-                <label htmlFor="q-truck" className={labelCls}>ประเภทรถ</label>
-                <select id="q-truck" value={truckType} onChange={(e) => setTruckType(e.target.value)} className={fieldCls}>
-                  {rateList.map((r) => (
-                    <option key={r.id} value={r.id}>{r.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="q-origin" className={labelCls}>ต้นทาง</label>
-                <select id="q-origin" value={origin} onChange={(e) => setOrigin(e.target.value)} className={fieldCls}>
-                  {REGIONS.map((r) => (
-                    <option key={r.id} value={r.id}>{r.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="q-dest" className={labelCls}>ปลายทาง</label>
-                <select id="q-dest" value={destination} onChange={(e) => setDestination(e.target.value)} className={fieldCls}>
-                  {REGIONS.map((r) => (
-                    <option key={r.id} value={r.id}>{r.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="q-name" className={labelCls}>ชื่อผู้ติดต่อ / บริษัท</label>
-                <input id="q-name" type="text" autoComplete="name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} className={fieldCls} />
-              </div>
-              <div>
-                <label htmlFor="q-phone" className={labelCls}>เบอร์โทรศัพท์</label>
-                <input id="q-phone" type="tel" autoComplete="tel" inputMode="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="08X-XXX-XXXX" className={fieldCls} />
-              </div>
-              <label className="sm:col-span-2 flex items-center gap-3 cursor-pointer select-none text-sm text-ink">
-                <input
-                  type="checkbox"
-                  checked={isUrgent}
-                  onChange={(e) => setIsUrgent(e.target.checked)}
-                  className="w-5 h-5 accent-[#C1121F] cursor-pointer"
-                />
-                งานด่วนพิเศษภายใน 24 ชม. <span className="text-muted">(+20%)</span>
-              </label>
-            </div>
+          <div className="lg:col-span-6">
+            <div className="bg-white border border-[#E7E5E4] rounded-md p-6 sm:p-8">
+              <h3 className="text-lg font-medium text-[#1C1C1C] flex items-center gap-2">
+                <Calculator className="w-5 h-5 text-[#D32F2F]" strokeWidth={1.5} />
+                <EditText k="quote:formTitle" def="คำนวณราคาออนไลน์" overrides={o} />
+              </h3>
+              <p className="text-sm muted mt-1"><EditText k="quote:formSub" def="เลือกประเภทรถและเส้นทางเพื่อดูราคาประมาณการทันที" overrides={o} /></p>
 
-            {/* Live estimate */}
-            <div className="border-t border-line bg-paper px-6 sm:px-8 py-6 flex flex-col sm:flex-row sm:items-end justify-between gap-5">
-              <div aria-live="polite">
-                <p className="text-xs text-muted">ราคาประมาณการ</p>
-                <p className="mt-1 font-mono text-4xl sm:text-5xl text-ink tabular tracking-tight">
-                  ฿{baseEstimate.toLocaleString()}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  {originName.split(" (")[0]} → {destName.split(" (")[0]} · {truckInfo.label}
-                </p>
-              </div>
-              <button
-                type="submit"
-                className="inline-flex items-center justify-center gap-2 h-12 px-6 bg-brand hover:bg-brand-deep text-white font-medium transition-colors shrink-0"
-              >
-                ขอใบเสนอราคาจริง
-                <ArrowRight className="w-4 h-4" aria-hidden />
-              </button>
+              <form onSubmit={handleRequestOfficialQuote} className="space-y-4 mt-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="label">ชื่อผู้ติดต่อ</label>
+                    <input
+                      type="text"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="ชื่อ-นามสกุล / บริษัท"
+                      className="field"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">เบอร์โทรศัพท์</label>
+                    <input
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="08X-XXX-XXXX"
+                      className="field"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="label">ประเภทยานพาหนะ</label>
+                  <select value={truckType} onChange={(e) => setTruckType(e.target.value)} className="field">
+                    {rateList.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="label">ภาค/จังหวัดต้นทาง</label>
+                    <select value={origin} onChange={(e) => setOrigin(e.target.value)} className="field">
+                      {REGIONS.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="label">ภาค/จังหวัดปลายทาง</label>
+                    <select value={destination} onChange={(e) => setDestination(e.target.value)} className="field">
+                      {REGIONS.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2.5 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={isUrgent}
+                    onChange={(e) => setIsUrgent(e.target.checked)}
+                    className="w-4 h-4 accent-[#D32F2F] cursor-pointer"
+                  />
+                  <span className="text-sm text-[#44403C]">บริการวิ่งด่วนพิเศษ 24 ชม. (+20%)</span>
+                </label>
+
+                <div className="border-t border-[#E7E5E4] pt-5 mt-2">
+                  <span className="text-sm muted block">ราคาประมาณการเบื้องต้น</span>
+                  <div className="text-3xl font-medium text-[#1C1C1C] tracking-tight mt-1">
+                    ~{baseEstimate.toLocaleString()} บาท
+                  </div>
+                  <span className="text-xs muted block mt-1">
+                    {originName} → {destName} ({truckInfo.label})
+                  </span>
+                </div>
+
+                <button type="submit" className="btn btn-primary w-full whitespace-normal text-center">
+                  ขอใบเสนอราคาอย่างเป็นทางการ (Get A Quote)
+                  <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                </button>
+              </form>
             </div>
-          </form>
+          </div>
         </div>
       </div>
     </section>

@@ -1,8 +1,8 @@
 import Image from "next/image";
-import { ArrowRight, Phone } from "lucide-react";
+import { CheckCircle2, ShieldCheck, Clock, Award, Headphones, ArrowRight, Phone } from "lucide-react";
 import type { SiteContentData } from "@/app/actions/site-content-actions";
 import type { SiteLayout } from "@/lib/site-layout";
-import { Editable, ImageEditButton } from "@/components/editor/EditorContext";
+import { Editable, EditText, ImageEditButton } from "@/components/editor/EditorContext";
 import { COMPANY_INFO } from "@/lib/constants";
 
 export default function FeaturesSection({
@@ -12,11 +12,12 @@ export default function FeaturesSection({
   content?: Partial<SiteContentData>;
   layout?: SiteLayout;
 }) {
+  const o = layout?.textOverrides;
   const phone = content?.phone || COMPANY_INFO.phone;
   const phoneRaw = content?.phoneRaw || COMPANY_INFO.phoneRaw;
-  const featureImage = layout?.textOverrides?.["t:features:image"] || "/images/thai_transport_fleet_yard.jpg";
-  const badge = layout?.textOverrides?.["t:features:badge"] || "ทำไมต้องเรา";
-  const title = layout?.textOverrides?.["t:features:title"] || "เร็ว ปลอดภัย และตรวจสอบได้ทุกเที่ยว";
+  const featureImage = layout?.textOverrides?.["t:features:image"] || "/images/solution-truck.jpg";
+  const badge = layout?.textOverrides?.["t:features:badge"] || "WHY CHOOSE US";
+  const title = layout?.textOverrides?.["t:features:title"] || "Faster, Safe and Trusted Logistics Services";
   const subtitle =
     layout?.textOverrides?.["t:features:subtitle"] ||
     "บริษัท 5 สิงหา ทรานสปอร์ต จำกัด มุ่งมั่นส่งมอบบริการขนส่งสินค้าและโลจิสติกส์ที่รวดเร็ว ปลอดภัย และตรงต่อเวลา เพื่อสนับสนุนการเติบโตอย่างยั่งยืนของธุรกิจคุณ พร้อมระบบบริหารจัดการกองยานพาหนะทันสมัย";
@@ -41,72 +42,58 @@ export default function FeaturesSection({
   ];
 
   return (
-    <section id="features" className="bg-ink text-paper">
-      <div className="grid lg:grid-cols-2">
-        {/* Photo, bleeding to the viewport edge */}
-        <div className="relative min-h-[360px] lg:min-h-full">
-          <Image
-            src={featureImage}
-            alt="รถขนส่ง 5 August Transport พร้อมระบบ GPS"
-            fill
-            sizes="(max-width: 1024px) 100vw, 50vw"
-            className="object-cover"
-          />
-          <ImageEditButton field="t:features:image" label="เปลี่ยนรูปภาพ" className="absolute top-3 right-3 z-30" />
-        </div>
-
-        <div className="px-4 sm:px-8 lg:px-16 py-20 sm:py-24 lg:max-w-[680px]">
-          <div className="flex items-center gap-4 border-t border-line-dark pt-4 eyebrow text-paper/60">
-            <span className="sec-index text-paper" aria-hidden />
-            <Editable field="t:features:badge" value={badge} noTransform />
+    <section id="features" className="section section-muted">
+      <div className="wrap">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+          <div className="lg:col-span-5">
+            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-[#F5F5F4]">
+              <Image
+                src={featureImage}
+                alt="5 August Transport Fleet Safety & Reliability"
+                fill
+                sizes="(max-width: 1024px) 100vw, 45vw"
+                className="object-cover object-center"
+              />
+              <ImageEditButton field="t:features:image" label="📷 เปลี่ยนรูปภาพ" className="absolute top-3 right-3 z-30" />
+            </div>
+            <p className="text-sm muted mt-3"><EditText k="features:caption" def="GPS Tracking 24 ชม. • ประกันสินค้า 100%" overrides={o} /></p>
           </div>
-          <h2 className="mt-6 text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight">
-            <Editable field="t:features:title" value={title} noTransform />
-          </h2>
-          <p className="mt-6 text-paper/70 leading-relaxed">
-            <Editable field="t:features:subtitle" value={subtitle} multiline noTransform />
-          </p>
 
-          <ol className="mt-10 border-t border-line-dark">
-            {features.map((f, i) => {
-              const [th, en] = splitTitle(f.title);
-              return (
-                <li key={i} className="grid grid-cols-[2.5rem_1fr] py-5 border-b border-line-dark">
-                  <span className="font-mono text-sm text-brand tabular pt-0.5">{String(i + 1).padStart(2, "0")}</span>
+          <div className="lg:col-span-7">
+            <span className="eyebrow">
+              <Editable field="t:features:badge" value={badge} noTransform />
+            </span>
+            <h2 className="h2">
+              <Editable field="t:features:title" value={title} noTransform />
+            </h2>
+            <p className="lead mt-5">
+              <Editable field="t:features:subtitle" value={subtitle} multiline noTransform />
+            </p>
+
+            <ol className="mt-8 border-t border-[#E7E5E4]">
+              {features.map((f, i) => (
+                <li key={i} className="flex gap-5 py-5 border-b border-[#E7E5E4]">
+                  <span className="text-sm text-[#A8A29E] tabular-nums pt-0.5">0{i + 1}</span>
                   <div>
-                    <h3 className="text-lg font-medium">{th}</h3>
-                    {en && <p className="eyebrow text-paper/45 mt-1 normal-case tracking-normal">{en}</p>}
-                    <p className="mt-2 text-sm text-paper/70 leading-relaxed">{f.desc}</p>
+                    <h4 className="text-[15px] sm:text-base font-normal text-[#1C1C1C] leading-snug"><EditText k={`features:${i}:title`} def={f.title} overrides={o} /></h4>
+                    <p className="text-sm text-[#57534E] mt-1 leading-relaxed"><EditText k={`features:${i}:desc`} def={f.desc} overrides={o} multiline /></p>
                   </div>
                 </li>
-              );
-            })}
-          </ol>
+              ))}
+            </ol>
 
-          <div className="mt-10 flex flex-wrap gap-3">
-            <a
-              href="#quote"
-              className="inline-flex items-center gap-2 h-12 px-6 bg-brand hover:bg-brand-deep text-white font-medium transition-colors"
-            >
-              เช็คราคาขนส่ง
-              <ArrowRight className="w-4 h-4" aria-hidden />
-            </a>
-            <a
-              href={`tel:${phoneRaw}`}
-              className="inline-flex items-center gap-2 h-12 px-6 border border-paper/30 hover:border-paper font-mono text-sm tabular transition-colors"
-            >
-              <Phone className="w-4 h-4" aria-hidden />
-              {phone}
-            </a>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <a href="#quote" className="btn btn-primary">
+                <EditText k="features:ctaQuote" def="ขอใบเสนอราคา / เช็คราคา" overrides={o} />
+                <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
+              </a>
+              <a href={`tel:${phoneRaw}`} className="btn btn-ghost">
+                โทรด่วน: {phone}
+              </a>
+            </div>
           </div>
         </div>
       </div>
     </section>
   );
-}
-
-/** "English Title (ชื่อไทย)" → ["ชื่อไทย", "English Title"] */
-function splitTitle(t: string): [string, string] {
-  const m = t.match(/^(.*?)\s*\((.+)\)\s*$/);
-  return m ? [m[2], m[1]] : [t, ""];
 }

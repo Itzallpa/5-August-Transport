@@ -3,6 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminAuth } from "@/lib/security";
 
 export async function GET() {
+  const auth = await requireAdminAuth();
+  if (!auth.authorized) {
+    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  }
   try {
     const partners = await prisma.partner.findMany({
       include: {

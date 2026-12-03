@@ -33,7 +33,7 @@ export function buildBuiltinSections(
 ): Record<SectionKey, ReactNode> {
   return {
     hero: <Hero content={content} layout={layout} />,
-    about: <AboutSection content={content} />,
+    about: <AboutSection content={content} layout={layout} />,
     quote: <QuoteCalculator content={content} rates={layout.quoteRates} layout={layout} />,
     services: <ServicesSection content={content} layout={layout} />,
     features: <FeaturesSection content={content} layout={layout} />,
@@ -41,7 +41,7 @@ export function buildBuiltinSections(
     solutions: <PlatformSolutions content={content} header={layout.solutionsHeader} cards={layout.solutionCards} />,
     team: <DeliveryTeamSection content={content} layout={layout} />,
     testimonials: <TestimonialsSection content={content} layout={layout} />,
-    recruitment: <DriverRecruitmentForm content={content} />,
+    recruitment: <DriverRecruitmentForm content={content} layout={layout} />,
     gallery: <GallerySection items={layout.galleryItems} layout={layout} />,
     values: <ValueProps content={content} items={layout.valueItems} />,
     milestones: <Milestones milestones={milestones} layout={layout} />,

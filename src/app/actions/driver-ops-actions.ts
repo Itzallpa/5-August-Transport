@@ -1,0 +1,316 @@
+"use server";
+
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireAdminAuth, hashPassword, passwordPolicyError } from "@/lib/security";
+
+// Admin side of the driver app: driver accounts, jobs, live positions, route history, seals.
+
+type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
+
+async function guard() {
+  const auth = await requireAdminAuth();
+  return auth.authorized ? null : ({ success: false, error: auth.error || "Unauthorized" } as const);
+}
+
+function uniqueError(e: unknown, msg: string): string | null {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" ? msg : null;
+}
+
+// ------------------------------------------------------------------ drivers
+export type DriverRow = {
+  id: string;
+  code: string;
+  name: string;
+  phone: string;
+  plateNumber: string | null;
+  vehicleType: string | null;
+  isActive: boolean;
+  lastLoginAt: string | null;
+};
+
+export async function listDriversAction(): Promise<Result<DriverRow[]>> {
+  const denied = await guard();
+  if (denied) return denied;
+  const rows = await prisma.driver.findMany({ orderBy: { code: "asc" } });
+  return {
+    success: true,
+    data: rows.map((d) => ({
+      id: d.id,
+      code: d.code,
+      name: d.name,
+      phone: d.phone,
+      plateNumber: d.plateNumber,
+      vehicleType: d.vehicleType,
+      isActive: d.isActive,
+      lastLoginAt: d.lastLoginAt?.toISOString() ?? null,
+    })),
+  };
+}
+
+export async function createDriverAction(input: {
+  code: string;
+  name: string;
+  phone: string;
+  password: string;
+  plateNumber?: string;
+  vehicleType?: string;
+}): Promise<Result> {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const code = input.code.trim().toUpperCase();
+  const name = input.name.trim();
+  const phone = input.phone.replace(/\D/g, "");
+  if (!/^[A-Z0-9_-]{2,20}$/.test(code)) return { success: false, error: "รหัสคนขับใช้ได้เฉพาะ A-Z, 0-9 (2–20 ตัว)" };
+  if (!name) return { success: false, error: "กรุณากรอกชื่อคนขับ" };
+  if (!/^0\d{8,9}$/.test(phone)) return { success: false, error: "เบอร์โทรไม่ถูกต้อง" };
+  const pwErr = passwordPolicyError(input.password);
+  if (pwErr) return { success: false, error: pwErr };
+
+  try {
+    await prisma.driver.create({
+      data: {
+        code,
+        name,
+        phone,
+        passwordHash: await hashPassword(input.password),
+        plateNumber: input.plateNumber?.trim() || null,
+        vehicleType: input.vehicleType?.trim() || null,
+      },
+    });
+    return { success: true, data: undefined };
+  } catch (e) {
+    return { success: false, error: uniqueError(e, "รหัสคนขับหรือเบอร์โทรนี้มีอยู่แล้ว") ?? "บันทึกไม่สำเร็จ" };
+  }
+}
+
+export async function setDriverActiveAction(driverId: string, isActive: boolean): Promise<Result> {
+  const denied = await guard();
+  if (denied) return denied;
+  await prisma.driver.update({ where: { id: driverId }, data: { isActive } });
+  return { success: true, data: undefined };
+}
+
+/** Changing the password also invalidates every token the driver's phones hold. */
+export async function resetDriverPasswordAction(driverId: string, password: string): Promise<Result> {
+  const denied = await guard();
+  if (denied) return denied;
+  const pwErr = passwordPolicyError(password);
+  if (pwErr) return { success: false, error: pwErr };
+  await prisma.driver.update({ where: { id: driverId }, data: { passwordHash: await hashPassword(password) } });
+  return { success: true, data: undefined };
+}
+
+// ------------------------------------------------------------------ jobs
+export type SealRow = {
+  id: string;
+  sealNumber: string;
+  sealType: string;
+  photoUrl: string;
+  recordedAt: string;
+  lat: number | null;
+  lng: number | null;
+};
+
+export type JobRow = {
+  id: string;
+  jobNo: string;
+  customer: string;
+  origin: string;
+  destination: string;
+  plannedStart: string | null;
+  plateNumber: string | null;
+  status: string;
+  note: string | null;
+  driver: { id: string; code: string; name: string } | null;
+  startedAt: string | null;
+  arrivedAt: string | null;
+  completedAt: string | null;
+  seals: SealRow[];
+  pointCount: number;
+};
+
+export async function listJobsAction(filter?: { status?: string; days?: number }): Promise<Result<JobRow[]>> {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const since = new Date(Date.now() - (filter?.days ?? 14) * 24 * 60 * 60 * 1000);
+  const where: Prisma.JobWhereInput =
+    filter?.status && filter.status !== "all"
+      ? { status: filter.status }
+      : { OR: [{ status: { in: ["assigned", "started", "arrived"] } }, { updatedAt: { gte: since } }] };
+
+  const jobs = await prisma.job.findMany({
+    where,
+    include: {
+      driver: { select: { id: true, code: true, name: true } },
+      seals: { orderBy: { recordedAt: "asc" } },
+      _count: { select: { locations: true } },
+    },
+    orderBy: [{ plannedStart: "desc" }, { createdAt: "desc" }],
+    take: 300,
+  });
+
+  return {
+    success: true,
+    data: jobs.map((j) => ({
+      id: j.id,
+      jobNo: j.jobNo,
+      customer: j.customer,
+      origin: j.origin,
+      destination: j.destination,
+      plannedStart: j.plannedStart?.toISOString() ?? null,
+      plateNumber: j.plateNumber,
+      status: j.status,
+      note: j.note,
+      driver: j.driver,
+      startedAt: j.startedAt?.toISOString() ?? null,
+      arrivedAt: j.arrivedAt?.toISOString() ?? null,
+      completedAt: j.completedAt?.toISOString() ?? null,
+      seals: j.seals.map((s) => ({
+        id: s.id,
+        sealNumber: s.sealNumber,
+        sealType: s.sealType,
+        photoUrl: s.photoUrl,
+        recordedAt: s.recordedAt.toISOString(),
+        lat: s.lat,
+        lng: s.lng,
+      })),
+      pointCount: j._count.locations,
+    })),
+  };
+}
+
+/** Job numbers look like 5A-YYYYMMDD-NNN (Bangkok date). */
+async function nextJobNo(): Promise<string> {
+  const d = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10).replace(/-/g, "");
+  const prefix = `5A-${d}-`;
+  const last = await prisma.job.findFirst({
+    where: { jobNo: { startsWith: prefix } },
+    orderBy: { jobNo: "desc" },
+    select: { jobNo: true },
+  });
+  const n = last ? parseInt(last.jobNo.slice(prefix.length), 10) + 1 : 1;
+  return `${prefix}${String(n).padStart(3, "0")}`;
+}
+
+export async function createJobAction(input: {
+  driverId: string;
+  customer: string;
+  origin: string;
+  destination: string;
+  plannedStart?: string; // datetime-local value, Bangkok time
+  plateNumber?: string;
+  note?: string;
+}): Promise<Result<{ jobNo: string }>> {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const customer = input.customer.trim();
+  const origin = input.origin.trim();
+  const destination = input.destination.trim();
+  if (!customer || !origin || !destination) return { success: false, error: "กรุณากรอกลูกค้า ต้นทาง และปลายทาง" };
+
+  const driver = await prisma.driver.findUnique({ where: { id: input.driverId } });
+  if (!driver || !driver.isActive) return { success: false, error: "กรุณาเลือกคนขับที่ใช้งานอยู่" };
+
+  let plannedStart: Date | null = null;
+  if (input.plannedStart) {
+    // <input type="datetime-local"> has no zone: treat it as Thailand time.
+    plannedStart = new Date(`${input.plannedStart}:00+07:00`);
+    if (Number.isNaN(plannedStart.getTime())) return { success: false, error: "เวลาเริ่มงานไม่ถูกต้อง" };
+  }
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const jobNo = await nextJobNo();
+    try {
+      await prisma.job.create({
+        data: {
+          jobNo,
+          driverId: driver.id,
+          customer,
+          origin,
+          destination,
+          plannedStart,
+          plateNumber: input.plateNumber?.trim() || driver.plateNumber,
+          note: input.note?.trim() || null,
+        },
+      });
+      return { success: true, data: { jobNo } };
+    } catch (e) {
+      if (!uniqueError(e, "dup")) return { success: false, error: "บันทึกงานไม่สำเร็จ" };
+    }
+  }
+  return { success: false, error: "สร้างเลขงานไม่สำเร็จ กรุณาลองใหม่" };
+}
+
+export async function cancelJobAction(jobId: string): Promise<Result> {
+  const denied = await guard();
+  if (denied) return denied;
+  const res = await prisma.job.updateMany({
+    where: { id: jobId, status: { notIn: ["completed", "cancelled"] } },
+    data: { status: "cancelled", cancelledAt: new Date() },
+  });
+  return res.count ? { success: true, data: undefined } : { success: false, error: "งานนี้ปิดหรือยกเลิกไปแล้ว" };
+}
+
+// ------------------------------------------------------------------ positions
+export type PositionRow = {
+  driverId: string;
+  code: string;
+  name: string;
+  plateNumber: string | null;
+  lat: number;
+  lng: number;
+  speed: number | null;
+  battery: number | null;
+  timestamp: number;
+  jobNo: string | null;
+};
+
+/** Latest known position of every active driver. */
+export async function latestPositionsAction(): Promise<Result<PositionRow[]>> {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const drivers = await prisma.driver.findMany({ where: { isActive: true }, select: { id: true, code: true, name: true, plateNumber: true } });
+  const rows: PositionRow[] = [];
+  for (const d of drivers) {
+    const p = await prisma.driverLocation.findFirst({
+      where: { driverId: d.id },
+      orderBy: { timestamp: "desc" },
+      include: { job: { select: { jobNo: true } } },
+    });
+    if (!p) continue;
+    rows.push({
+      driverId: d.id,
+      code: d.code,
+      name: d.name,
+      plateNumber: d.plateNumber,
+      lat: p.lat,
+      lng: p.lng,
+      speed: p.speed,
+      battery: p.battery,
+      timestamp: Number(p.timestamp),
+      jobNo: p.job?.jobNo ?? null,
+    });
+  }
+  rows.sort((a, b) => b.timestamp - a.timestamp);
+  return { success: true, data: rows };
+}
+
+/** Route history of one job, ordered by device time (late offline uploads included). */
+export async function jobTrackAction(
+  jobId: string
+): Promise<Result<{ lat: number; lng: number; t: number; speed: number | null }[]>> {
+  const denied = await guard();
+  if (denied) return denied;
+  const pts = await prisma.driverLocation.findMany({
+    where: { jobId },
+    orderBy: { timestamp: "asc" },
+    select: { lat: true, lng: true, timestamp: true, speed: true },
+    take: 20000,
+  });
+  return { success: true, data: pts.map((p) => ({ lat: p.lat, lng: p.lng, t: Number(p.timestamp), speed: p.speed })) };
+}

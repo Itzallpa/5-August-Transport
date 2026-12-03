@@ -51,7 +51,7 @@ const TABS: { id: TabId; label: string; icon: typeof LayoutList }[] = [
 ];
 
 const inputCls =
-  "w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#D32F2F] focus:bg-white";
+  "w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-md text-sm text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#D32F2F] focus:bg-white";
 
 interface Props {
   layoutJson?: string;
@@ -79,7 +79,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="block text-[11px] font-bold text-slate-600 mb-1">{label}</span>
+      <span className="block text-[11px] font-medium text-stone-600 mb-1">{label}</span>
       {textarea ? (
         <textarea
           className={inputCls}
@@ -117,7 +117,7 @@ function RowControls({
         type="button"
         disabled={index === 0}
         onClick={() => onMove(index - 1)}
-        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+        className="p-1.5 rounded-md border border-stone-200 text-stone-500 hover:bg-stone-100 disabled:opacity-30"
         title="เลื่อนขึ้น"
       >
         <ArrowUp className="w-3.5 h-3.5" />
@@ -126,7 +126,7 @@ function RowControls({
         type="button"
         disabled={index === total - 1}
         onClick={() => onMove(index + 1)}
-        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+        className="p-1.5 rounded-md border border-stone-200 text-stone-500 hover:bg-stone-100 disabled:opacity-30"
         title="เลื่อนลง"
       >
         <ArrowDown className="w-3.5 h-3.5" />
@@ -135,7 +135,7 @@ function RowControls({
         <button
           type="button"
           onClick={onDelete}
-          className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+          className="p-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
           title="ลบรายการนี้"
         >
           <Trash2 className="w-3.5 h-3.5" />
@@ -185,11 +185,11 @@ function DragList<T>({
             dragFrom.current = null;
             setOverIndex(null);
           }}
-          className={`flex gap-2 items-start rounded-2xl border bg-white p-3 shadow-sm transition-all ${
-            overIndex === i ? "border-[#D32F2F] ring-2 ring-red-100" : "border-slate-200"
+          className={`flex gap-2 items-start rounded-md border bg-white p-3 transition-all ${
+            overIndex === i ? "border-[#D32F2F] " : "border-stone-200"
           }`}
         >
-          <div className="pt-2 cursor-grab active:cursor-grabbing text-slate-400" title="ลากเพื่อสลับลำดับ">
+          <div className="pt-2 cursor-grab active:cursor-grabbing text-stone-400" title="ลากเพื่อสลับลำดับ">
             <GripVertical className="w-5 h-5" />
           </div>
           <div className="flex-1 min-w-0">{renderItem(item, i)}</div>
@@ -204,7 +204,7 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-dashed border-slate-300 hover:border-[#D32F2F] hover:text-[#D32F2F] text-slate-600 text-sm font-bold transition-colors"
+      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md border-2 border-dashed border-stone-300 hover:border-[#D32F2F] hover:text-[#D32F2F] text-stone-600 text-sm font-medium transition-colors"
     >
       <Plus className="w-4 h-4" />
       {label}
@@ -280,18 +280,18 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
   };
 
   return (
-    <section className="mt-10 rounded-3xl bg-white border border-slate-200 shadow-sm overflow-hidden">
-      <div className="p-6 sm:p-8 border-b border-slate-200 bg-gradient-to-r from-red-50 to-white">
+    <section className="mt-10 rounded-md bg-white border border-stone-200 overflow-hidden">
+      <div className="p-6 sm:p-8 border-b border-stone-200 bg-white">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-100 text-[#D32F2F] border border-red-200 text-xs font-bold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-100 text-[#D32F2F] border border-red-200 text-xs font-medium">
               <LayoutList className="w-3.5 h-3.5" />
               ตัวจัดผังหน้าเว็บ (Layout Builder)
             </span>
-            <h3 className="text-xl font-black text-slate-900 mt-2">
+            <h3 className="text-xl font-medium text-stone-900 mt-2">
               ลากสลับลำดับ เพิ่ม ลบ และแก้ไขรายการต่างๆ ของหน้าแรก
             </h3>
-            <p className="text-sm text-slate-500 mt-1">
+            <p className="text-sm text-stone-500 mt-1">
               ลากไอคอน <GripVertical className="inline w-4 h-4 -mt-0.5" /> เพื่อสลับตำแหน่ง (หรือใช้ปุ่มลูกศร) แล้วกดบันทึก
             </p>
           </div>
@@ -299,7 +299,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
             <button
               type="button"
               onClick={resetAll}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-sm font-bold hover:bg-slate-50"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-white border border-stone-300 text-stone-700 text-sm font-medium hover:bg-stone-50"
             >
               <RotateCcw className="w-4 h-4" />
               คืนค่าเริ่มต้น
@@ -308,7 +308,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
               type="button"
               disabled={isPending}
               onClick={() => onSave()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D32F2F] hover:bg-[#B71C1C] disabled:opacity-60 text-white text-sm font-bold shadow-md"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] disabled:opacity-60 text-white text-sm font-medium"
             >
               <Save className="w-4 h-4" />
               {isPending ? "กำลังบันทึก..." : "บันทึกผังหน้าเว็บ"}
@@ -324,10 +324,10 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold border transition-all ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium border transition-all ${
                   tab === t.id
-                    ? "bg-[#D32F2F] text-white border-[#D32F2F] shadow-md"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    ? "bg-[#D32F2F] text-white border-[#D32F2F] "
+                    : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -338,11 +338,11 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
         </div>
       </div>
 
-      <div className="p-6 sm:p-8 bg-slate-50/60">
+      <div className="p-6 sm:p-8 bg-stone-50/60">
         {/* ---------------- SECTIONS ---------------- */}
         {tab === "sections" && (
           <div className="space-y-3">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-stone-600">
               ลำดับจากบนลงล่างคือลำดับที่แสดงบนหน้าเว็บ — ปิดตา <EyeOff className="inline w-4 h-4" /> เพื่อซ่อน Section นั้น
               (เมนูด้านบนจะไม่ถูกลบอัตโนมัติ ตรวจสอบที่แท็บ &quot;เมนูด้านบน&quot;)
             </p>
@@ -352,19 +352,19 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
               onReorder={(from, to) => patch("sections", moveItem(layout.sections, from, to))}
               renderItem={(s, i) => (
                 <div className="flex items-center gap-3 py-1">
-                  <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-md bg-stone-100 text-stone-600 text-xs font-medium flex items-center justify-center shrink-0">
                     {i + 1}
                   </span>
-                  <span className={`flex-1 font-bold text-sm ${s.visible ? "text-slate-900" : "text-slate-400 line-through"}`}>
+                  <span className={`flex-1 font-medium text-sm ${s.visible ? "text-stone-900" : "text-stone-400 line-through"}`}>
                     {sectionLabel(s.key, layout.customBlocks)}
                   </span>
                   <button
                     type="button"
                     onClick={() => patch("sections", updateAt(layout.sections, i, { visible: !s.visible }))}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border ${
                       s.visible
                         ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                        : "bg-slate-100 text-slate-500 border-slate-200"
+                        : "bg-stone-100 text-stone-500 border-stone-200"
                     }`}
                   >
                     {s.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -400,7 +400,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
                         />
                       </div>
                       <label className="block">
-                        <span className="block text-[11px] font-bold text-slate-600 mb-1">ไอคอน</span>
+                        <span className="block text-[11px] font-medium text-stone-600 mb-1">ไอคอน</span>
                         <select
                           className={inputCls}
                           value={v.icon}
@@ -459,7 +459,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
                         <Field label="ชื่อรถ" value={f.name} onChange={(val) => set({ name: val })} />
                         <Field label="คำอธิบายสั้น" value={f.subName} onChange={(val) => set({ subName: val })} />
                         <label className="block">
-                          <span className="block text-[11px] font-bold text-slate-600 mb-1">หมวดตัวกรอง</span>
+                          <span className="block text-[11px] font-medium text-stone-600 mb-1">หมวดตัวกรอง</span>
                           <select
                             className={inputCls}
                             value={f.group}
@@ -522,7 +522,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
         {/* ---------------- SOLUTION CARDS ---------------- */}
         {tab === "solutions" && (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-md bg-stone-50 border border-stone-200">
               <Field
                 label="ป้ายหัวข้อเล็ก (Badge)"
                 value={layout.solutionsHeader.badge}
@@ -551,17 +551,17 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
                 return (
                   <div className="space-y-3">
                     <div className="flex items-start gap-3">
-                      <div className="w-32 h-24 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                      <div className="w-32 h-24 rounded-md bg-stone-100 border border-stone-200 overflow-hidden shrink-0">
                         {c.image ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={c.image} alt={c.title} className="w-full h-full object-cover" />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400">ไม่มีรูป</div>
+                          <div className="w-full h-full flex items-center justify-center text-[10px] text-stone-400">ไม่มีรูป</div>
                         )}
                       </div>
                       <div className="flex-1 space-y-2">
                         <Field label="ที่อยู่ไฟล์รูป (URL/Path)" value={c.image} onChange={(val) => set({ image: val })} />
-                        <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#D32F2F] hover:bg-[#B71C1C] text-white text-xs font-bold cursor-pointer">
+                        <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white text-xs font-medium cursor-pointer">
                           <Upload className="w-3.5 h-3.5" />
                           {uploadingId === c.id ? "กำลังอัปโหลด..." : "เปลี่ยนรูป (เลือกไฟล์จากเครื่อง)"}
                           <input
@@ -596,7 +596,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
                       <Field label="ปุ่มรอง: ลิงก์ (tel:... / https://...)" value={c.secondaryHref} onChange={(val) => set({ secondaryHref: val })} />
                     </div>
                     <div className="space-y-2">
-                      <span className="block text-[11px] font-bold text-slate-600">รายการจุดเด่น (Bullet)</span>
+                      <span className="block text-[11px] font-medium text-stone-600">รายการจุดเด่น (Bullet)</span>
                       {c.bullets.map((b, bi) => (
                         <div key={bi} className="flex items-center gap-2">
                           <div className="flex-1">
@@ -609,7 +609,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
                           <button
                             type="button"
                             onClick={() => set({ bullets: c.bullets.filter((_, xi) => xi !== bi) })}
-                            className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                            className="p-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
                             title="ลบบรรทัดนี้"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -661,19 +661,19 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
                 return (
                   <div className="space-y-3">
                     <div className="flex items-start gap-3">
-                      <div className="w-28 h-20 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
+                      <div className="w-28 h-20 rounded-md bg-stone-100 border border-stone-200 overflow-hidden shrink-0">
                         {g.image ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={g.image} alt={g.title} className="w-full h-full object-cover" />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400">
+                          <div className="w-full h-full flex items-center justify-center text-[10px] text-stone-400">
                             ไม่มีรูป
                           </div>
                         )}
                       </div>
                       <div className="flex-1 space-y-2">
                         <Field label="ที่อยู่ไฟล์รูป (URL/Path)" value={g.image} onChange={(val) => set({ image: val })} />
-                        <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#D32F2F] hover:bg-[#B71C1C] text-white text-xs font-bold cursor-pointer">
+                        <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white text-xs font-medium cursor-pointer">
                           <Upload className="w-3.5 h-3.5" />
                           {uploadingId === g.id ? "กำลังอัปโหลด..." : "เลือกไฟล์จากเครื่อง"}
                           <input
@@ -699,7 +699,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
                       <Field label="หัวข้อรูป" value={g.title} onChange={(val) => set({ title: val })} />
                       <Field label="สถานที่" value={g.location} onChange={(val) => set({ location: val })} />
                       <label className="block">
-                        <span className="block text-[11px] font-bold text-slate-600 mb-1">หมวดตัวกรอง</span>
+                        <span className="block text-[11px] font-medium text-stone-600 mb-1">หมวดตัวกรอง</span>
                         <select
                           className={inputCls}
                           value={g.category}
@@ -742,7 +742,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
         {/* ---------------- QUOTE RATES ---------------- */}
         {tab === "quote" && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-stone-600">
               ราคาประมาณ = <b>ราคาฐาน × ตัวคูณ × ตัวคูณระยะทาง</b> (+20% ถ้างานด่วน) — ต้องมีอย่างน้อย 1 ประเภทรถ
             </p>
             <DragList<QuoteRate>
@@ -759,7 +759,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
                     />
                   </div>
                   <label className="block w-32">
-                    <span className="block text-[11px] font-bold text-slate-600 mb-1">ราคาฐาน (บาท)</span>
+                    <span className="block text-[11px] font-medium text-stone-600 mb-1">ราคาฐาน (บาท)</span>
                     <input
                       type="number"
                       min={0}
@@ -771,7 +771,7 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
                     />
                   </label>
                   <label className="block w-28">
-                    <span className="block text-[11px] font-bold text-slate-600 mb-1">ตัวคูณ</span>
+                    <span className="block text-[11px] font-medium text-stone-600 mb-1">ตัวคูณ</span>
                     <input
                       type="number"
                       min={0}
@@ -811,8 +811,8 @@ export default function SiteLayoutBuilder({ layoutJson, onChange, onSave, isPend
         {/* ---------------- NAV ---------------- */}
         {tab === "nav" && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">
-              ลิงก์ใช้รูปแบบ <code className="px-1 bg-slate-200 rounded">#รหัสส่วน</code> ได้แก่ #home, #about, #fleet,
+            <p className="text-sm text-stone-600">
+              ลิงก์ใช้รูปแบบ <code className="px-1 bg-stone-200 rounded">#รหัสส่วน</code> ได้แก่ #home, #about, #fleet,
               #gallery, #strengths, #calculator, #recruitment, #contact
             </p>
             <DragList<NavLink>

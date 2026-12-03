@@ -34,57 +34,14 @@ export type EditorApi = {
   getTextPosition?: (field: string) => TextPosition;
   setTextPosition?: (field: string, pos: TextPosition) => void;
   openUploadModal?: (targetField?: string) => void;
+  /** Visual zoom of the editor canvas (1 = 100%). Drag deltas are divided by this. */
+  scale?: number;
 };
 
 const EditorContext = createContext<EditorApi | null>(null);
 
 export const EditorProvider = EditorContext.Provider;
 export const useEditor = () => useContext(EditorContext);
-
-/**
- * Read-only saved text/box offsets for the PUBLIC site (no editor present).
- * Without this, positions set in the visual editor were saved but never rendered live.
- */
-const TextPositionsContext = createContext<Record<string, TextPosition> | undefined>(undefined);
-
-export function TextPositionsProvider({
-  positions,
-  children,
-}: {
-  positions?: Record<string, TextPosition>;
-  children: ReactNode;
-}) {
-  return <TextPositionsContext.Provider value={positions}>{children}</TextPositionsContext.Provider>;
-}
-
-const ZERO_POS: TextPosition = { x: 0, y: 0 };
-
-/**
- * Local position state that re-syncs from the editor when the editor/field changes
- * (React "adjust state during render" pattern — avoids setState inside an effect).
- * On the public site it simply returns the saved position.
- */
-function usePosition(editor: EditorApi | null, field: string) {
-  const saved = useContext(TextPositionsContext);
-  const readPos = () => editor?.getTextPosition?.(field) ?? saved?.[field] ?? ZERO_POS;
-  const [pos, setPos] = useState<TextPosition>(readPos);
-  const [source, setSource] = useState({ editor, field, saved });
-  if (source.editor !== editor || source.field !== field || source.saved !== saved) {
-    setSource({ editor, field, saved });
-    setPos(readPos());
-  }
-  return [pos, setPos] as const;
-}
-
-function alignClassFor(align: TextPosition["align"]) {
-  return align === "center"
-    ? "text-center"
-    : align === "right"
-      ? "text-right"
-      : align === "left"
-        ? "text-left"
-        : "";
-}
 
 type Tag = "span" | "p" | "div" | "h1" | "h2" | "h3";
 
@@ -104,13 +61,20 @@ export function Movable({
   as?: "div" | "span";
 }) {
   const editor = useEditor();
-  // "div" | "span" share the same props; narrowing to "div" keeps the ref typing simple.
-  const Tag = as as "div";
+  const Tag = as as any;
 
   const [active, setActive] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLElement>(null);
 
-  const [pos, setPos] = usePosition(editor, field);
+  const initialPos = editor?.getTextPosition?.(field) ?? { x: 0, y: 0 };
+  const [pos, setPos] = useState<TextPosition>(initialPos);
+
+  useEffect(() => {
+    if (editor?.getTextPosition) {
+      const p = editor.getTextPosition(field);
+      setPos(p);
+    }
+  }, [editor, field]);
 
   useEffect(() => {
     if (!active) return;
@@ -165,8 +129,8 @@ export function Movable({
     const origY = pos.y;
 
     const onMouseMove = (ev: MouseEvent) => {
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
+      const dx = (ev.clientX - startX) / (editor.scale || 1);
+      const dy = (ev.clientY - startY) / (editor.scale || 1);
       const newPos: TextPosition = {
         ...pos,
         x: Math.round(origX + dx),
@@ -186,7 +150,7 @@ export function Movable({
   };
 
   const isRoundedFull = className.includes("rounded-full");
-  const roundedClass = isRoundedFull ? "rounded-full" : "rounded-xl";
+  const roundedClass = isRoundedFull ? "rounded-full" : "rounded-md";
 
   return (
     <Tag
@@ -212,7 +176,7 @@ export function Movable({
             setActive(true);
             handleDragStart(e);
           }}
-          className="absolute -top-3.5 -left-2 z-40 opacity-0 group-hover/movable:opacity-100 transition-opacity flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold cursor-grab active:cursor-grabbing shadow-lg border border-white/40 pointer-events-auto select-none"
+          className="absolute -top-3.5 -left-2 z-40 opacity-0 group-hover/movable:opacity-100 transition-opacity flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-medium cursor-grab active:cursor-grabbing border border-white/40 pointer-events-auto select-none"
           title="คลิกค้างแล้วลากเพื่อขยับกรอบนี้ทันที"
           onClick={(e) => {
             e.stopPropagation();
@@ -227,23 +191,23 @@ export function Movable({
       {/* FLOATING TOOLBAR */}
       {active && (
         <span
-          className="absolute -top-11 left-0 z-50 flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-900/95 backdrop-blur-md text-white shadow-2xl border border-slate-700 select-none animate-in fade-in zoom-in-95 duration-150 pointer-events-auto"
+          className="absolute -top-11 left-0 z-50 flex items-center gap-1 px-2 py-1 rounded-md bg-stone-900/95 text-white border border-stone-700 select-none duration-150 pointer-events-auto"
           onClick={(e: ReactMouseEvent) => e.stopPropagation()}
         >
           <span
             onMouseDown={handleDragStart}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold cursor-grab active:cursor-grabbing transition-colors"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-medium cursor-grab active:cursor-grabbing transition-colors"
             title="คลิกค้างแล้วลากเพื่อขยับกรอบนี้ (Click & Drag)"
           >
             <Move className="w-3.5 h-3.5" />
             <span>ลากกรอบ</span>
           </span>
 
-          <span className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+          <span className="flex items-center gap-0.5 bg-stone-800 p-0.5 rounded-md border border-stone-700">
             <button
               type="button"
               onClick={(e) => handleNudge(-10, 0, e)}
-              className="p-1 rounded hover:bg-slate-700 text-slate-300 hover:text-white"
+              className="p-1 rounded hover:bg-stone-700 text-stone-300 hover:text-white"
               title="ขยับซ้าย 10px"
             >
               <ArrowLeft className="w-3 h-3" />
@@ -251,7 +215,7 @@ export function Movable({
             <button
               type="button"
               onClick={(e) => handleNudge(0, -10, e)}
-              className="p-1 rounded hover:bg-slate-700 text-slate-300 hover:text-white"
+              className="p-1 rounded hover:bg-stone-700 text-stone-300 hover:text-white"
               title="ขยับขึ้น 10px"
             >
               <ArrowUp className="w-3 h-3" />
@@ -259,7 +223,7 @@ export function Movable({
             <button
               type="button"
               onClick={(e) => handleNudge(0, 10, e)}
-              className="p-1 rounded hover:bg-slate-700 text-slate-300 hover:text-white"
+              className="p-1 rounded hover:bg-stone-700 text-stone-300 hover:text-white"
               title="ขยับลง 10px"
             >
               <ArrowDown className="w-3 h-3" />
@@ -267,7 +231,7 @@ export function Movable({
             <button
               type="button"
               onClick={(e) => handleNudge(10, 0, e)}
-              className="p-1 rounded hover:bg-slate-700 text-slate-300 hover:text-white"
+              className="p-1 rounded hover:bg-stone-700 text-stone-300 hover:text-white"
               title="ขยับขวา 10px"
             >
               <ArrowRight className="w-3 h-3" />
@@ -276,7 +240,7 @@ export function Movable({
 
           {(pos.x !== 0 || pos.y !== 0) && (
             <span className="flex items-center gap-1 pl-1">
-              <span className="text-[10px] text-slate-400 font-mono">
+              <span className="text-[10px] text-stone-400 font-mono">
                 {pos.x > 0 ? `+${pos.x}` : pos.x},{pos.y > 0 ? `+${pos.y}` : pos.y}
               </span>
               <button
@@ -318,22 +282,22 @@ export function Movable({
 
           <span
             onMouseDown={handleDragStart}
-            className="absolute -top-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move shadow-md hover:scale-125 transition-transform"
+            className="absolute -top-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move transition-transform"
             title="คลิกลากมุมกรอบเพื่อย้ายทั้งชิ้น"
           />
           <span
             onMouseDown={handleDragStart}
-            className="absolute -top-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move shadow-md hover:scale-125 transition-transform"
+            className="absolute -top-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move transition-transform"
             title="คลิกลากมุมกรอบเพื่อย้ายทั้งชิ้น"
           />
           <span
             onMouseDown={handleDragStart}
-            className="absolute -bottom-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move shadow-md hover:scale-125 transition-transform"
+            className="absolute -bottom-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move transition-transform"
             title="คลิกลากมุมกรอบเพื่อย้ายทั้งชิ้น"
           />
           <span
             onMouseDown={handleDragStart}
-            className="absolute -bottom-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move shadow-md hover:scale-125 transition-transform"
+            className="absolute -bottom-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move transition-transform"
             title="คลิกลากมุมกรอบเพื่อย้ายทั้งชิ้น"
           />
         </span>
@@ -366,7 +330,16 @@ export function Editable({
   const containerRef = useRef<HTMLSpanElement>(null);
 
   // Position offset (x, y) & alignment (only used if noTransform is false)
-  const [pos, setPos] = usePosition(editor, field);
+  const initialPos = editor?.getTextPosition?.(field) ?? { x: 0, y: 0 };
+  const [pos, setPos] = useState<TextPosition>(initialPos);
+
+  // Sync when editor position changes
+  useEffect(() => {
+    if (!noTransform && editor?.getTextPosition) {
+      const p = editor.getTextPosition(field);
+      setPos(p);
+    }
+  }, [editor, field, noTransform]);
 
   // Click outside listener to hide micro-toolbar
   useEffect(() => {
@@ -381,17 +354,14 @@ export function Editable({
   }, [active]);
 
   if (!editor) {
-    if (noTransform) return <Tag className={className}>{value}</Tag>;
-    const publicAlign = alignClassFor(pos.align);
-    const hasOffset = pos.x !== 0 || pos.y !== 0;
-    return (
-      <Tag
-        className={[className, publicAlign].filter(Boolean).join(" ") || undefined}
-        style={hasOffset ? { transform: `translate(${pos.x}px, ${pos.y}px)` } : undefined}
-      >
-        {value}
-      </Tag>
-    );
+    if (!noTransform && (pos.x !== 0 || pos.y !== 0)) {
+      return (
+        <Tag className={className} style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}>
+          {value}
+        </Tag>
+      );
+    }
+    return <Tag className={className}>{value}</Tag>;
   }
 
   // If wrapped in <Movable>, simply render editable text without its own duplicate transform/toolbar
@@ -403,7 +373,11 @@ export function Editable({
         suppressContentEditableWarning
         spellCheck={false}
         data-editable-field={field}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          // In the editor a click on text should place the caret, not follow an enclosing link/button.
+          e.preventDefault();
+          e.stopPropagation();
+        }}
         onKeyDown={(e) => {
           if (!multiline && e.key === "Enter") {
             e.preventDefault();
@@ -470,8 +444,8 @@ export function Editable({
     const origY = pos.y;
 
     const onMouseMove = (ev: MouseEvent) => {
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
+      const dx = (ev.clientX - startX) / (editor.scale || 1);
+      const dy = (ev.clientY - startY) / (editor.scale || 1);
       const newPos: TextPosition = {
         ...pos,
         x: Math.round(origX + dx),
@@ -490,7 +464,14 @@ export function Editable({
     window.addEventListener("mouseup", onMouseUp);
   };
 
-  const alignClass = alignClassFor(pos.align);
+  const alignClass =
+    pos.align === "center"
+      ? "text-center"
+      : pos.align === "right"
+        ? "text-right"
+        : pos.align === "left"
+          ? "text-left"
+          : "";
 
   return (
     <span
@@ -508,13 +489,13 @@ export function Editable({
       {/* FLOATING TEXT POSITIONING TOOLBAR */}
       {active && (
         <span
-          className="absolute -top-11 left-0 z-40 flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-900/95 backdrop-blur-md text-white shadow-2xl border border-slate-700 select-none animate-in fade-in zoom-in-95 duration-150"
+          className="absolute -top-11 left-0 z-40 flex items-center gap-1 px-2 py-1 rounded-md bg-stone-900/95 text-white border border-stone-700 select-none duration-150"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Drag Handle */}
           <span
             onMouseDown={handleDragStart}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold cursor-grab active:cursor-grabbing transition-colors"
+            className="flex items-center gap-1 px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-medium cursor-grab active:cursor-grabbing transition-colors"
             title="คลิกค้างแล้วลากเมาส์เพื่อขยับข้อความไปที่ใดก็ได้ (Click & Drag)"
           >
             <Move className="w-3.5 h-3.5" />
@@ -522,11 +503,11 @@ export function Editable({
           </span>
 
           {/* Directional Nudge Buttons */}
-          <span className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+          <span className="flex items-center gap-0.5 bg-stone-800 p-0.5 rounded-md border border-stone-700">
             <button
               type="button"
               onClick={(e) => handleNudge(-10, 0, e)}
-              className="p-1 rounded hover:bg-slate-700 text-slate-300 hover:text-white"
+              className="p-1 rounded hover:bg-stone-700 text-stone-300 hover:text-white"
               title="ขยับซ้าย 10px"
             >
               <ArrowLeft className="w-3 h-3" />
@@ -534,7 +515,7 @@ export function Editable({
             <button
               type="button"
               onClick={(e) => handleNudge(0, -10, e)}
-              className="p-1 rounded hover:bg-slate-700 text-slate-300 hover:text-white"
+              className="p-1 rounded hover:bg-stone-700 text-stone-300 hover:text-white"
               title="ขยับขึ้น 10px"
             >
               <ArrowUp className="w-3 h-3" />
@@ -542,7 +523,7 @@ export function Editable({
             <button
               type="button"
               onClick={(e) => handleNudge(0, 10, e)}
-              className="p-1 rounded hover:bg-slate-700 text-slate-300 hover:text-white"
+              className="p-1 rounded hover:bg-stone-700 text-stone-300 hover:text-white"
               title="ขยับลง 10px"
             >
               <ArrowDown className="w-3 h-3" />
@@ -550,7 +531,7 @@ export function Editable({
             <button
               type="button"
               onClick={(e) => handleNudge(10, 0, e)}
-              className="p-1 rounded hover:bg-slate-700 text-slate-300 hover:text-white"
+              className="p-1 rounded hover:bg-stone-700 text-stone-300 hover:text-white"
               title="ขยับขวา 10px"
             >
               <ArrowRight className="w-3 h-3" />
@@ -558,11 +539,11 @@ export function Editable({
           </span>
 
           {/* Alignments */}
-          <span className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+          <span className="flex items-center gap-0.5 bg-stone-800 p-0.5 rounded-md border border-stone-700">
             <button
               type="button"
               onClick={(e) => handleAlign("left", e)}
-              className={`p-1 rounded hover:bg-slate-700 ${pos.align === "left" ? "text-blue-400 bg-slate-700" : "text-slate-300"}`}
+              className={`p-1 rounded hover:bg-stone-700 ${pos.align === "left" ? "text-blue-400 bg-stone-700" : "text-stone-300"}`}
               title="ชิดซ้าย"
             >
               <AlignLeft className="w-3 h-3" />
@@ -570,7 +551,7 @@ export function Editable({
             <button
               type="button"
               onClick={(e) => handleAlign("center", e)}
-              className={`p-1 rounded hover:bg-slate-700 ${pos.align === "center" ? "text-blue-400 bg-slate-700" : "text-slate-300"}`}
+              className={`p-1 rounded hover:bg-stone-700 ${pos.align === "center" ? "text-blue-400 bg-stone-700" : "text-stone-300"}`}
               title="กึ่งกลาง"
             >
               <AlignCenter className="w-3 h-3" />
@@ -578,7 +559,7 @@ export function Editable({
             <button
               type="button"
               onClick={(e) => handleAlign("right", e)}
-              className={`p-1 rounded hover:bg-slate-700 ${pos.align === "right" ? "text-blue-400 bg-slate-700" : "text-slate-300"}`}
+              className={`p-1 rounded hover:bg-stone-700 ${pos.align === "right" ? "text-blue-400 bg-stone-700" : "text-stone-300"}`}
               title="ชิดขวา"
             >
               <AlignRight className="w-3 h-3" />
@@ -588,7 +569,7 @@ export function Editable({
           {/* Position Info & Reset */}
           {(pos.x !== 0 || pos.y !== 0) && (
             <span className="flex items-center gap-1 pl-1">
-              <span className="text-[10px] text-slate-400 font-mono">
+              <span className="text-[10px] text-stone-400 font-mono">
                 {pos.x > 0 ? `+${pos.x}` : pos.x},{pos.y > 0 ? `+${pos.y}` : pos.y}
               </span>
               <button
@@ -630,22 +611,22 @@ export function Editable({
 
           <span
             onMouseDown={handleDragStart}
-            className="absolute -top-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move shadow-md hover:scale-125 transition-transform"
+            className="absolute -top-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move transition-transform"
             title="คลิกลากที่มุมเพื่อขยับกรอบ (Drag handle)"
           />
           <span
             onMouseDown={handleDragStart}
-            className="absolute -top-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move shadow-md hover:scale-125 transition-transform"
+            className="absolute -top-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move transition-transform"
             title="คลิกลากที่มุมเพื่อขยับกรอบ (Drag handle)"
           />
           <span
             onMouseDown={handleDragStart}
-            className="absolute -bottom-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move shadow-md hover:scale-125 transition-transform"
+            className="absolute -bottom-2 -left-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move transition-transform"
             title="คลิกลากที่มุมเพื่อขยับกรอบ (Drag handle)"
           />
           <span
             onMouseDown={handleDragStart}
-            className="absolute -bottom-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move shadow-md hover:scale-125 transition-transform"
+            className="absolute -bottom-2 -right-2 w-4 h-4 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full z-40 cursor-move transition-transform"
             title="คลิกลากที่มุมเพื่อขยับกรอบ (Drag handle)"
           />
         </span>
@@ -710,7 +691,7 @@ export function ImageEditButton({
         type="button"
         disabled={busy}
         onClick={() => inputRef.current?.click()}
-        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/90 text-white hover:bg-[#D32F2F] text-xs font-bold shadow-2xl border border-white/20 backdrop-blur-md transition-all hover:scale-105 active:scale-95 disabled:opacity-60"
+        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-stone-900/90 text-white hover:bg-[#D32F2F] text-xs font-medium border border-white/20 transition-all disabled:opacity-60"
         title="คลิกเพื่ออัปโหลดรูปภาพใหม่จากคอมพิวเตอร์"
       >
         <ImagePlus className="w-4 h-4 text-white" />
@@ -735,4 +716,24 @@ export function ImageEditButton({
       />
     </div>
   );
+}
+
+/**
+ * Click-to-edit text for copy that has no dedicated database field.
+ * Saved as a generic "t:<key>" text override in the site layout; falls back to `def`.
+ * On the public site (no editor) it renders the same text in a plain <span>.
+ */
+export function EditText({
+  k,
+  def,
+  overrides,
+  multiline = false,
+}: {
+  k: string;
+  def: string;
+  overrides?: Record<string, string>;
+  multiline?: boolean;
+}) {
+  const field = `t:${k}`;
+  return <Editable field={field} value={overrides?.[field] || def} multiline={multiline} noTransform />;
 }

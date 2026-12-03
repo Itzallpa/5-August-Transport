@@ -1,4 +1,6 @@
 import { PrismaClient } from "@prisma/client";
+import crypto from "crypto";
+import { hashPassword } from "../src/lib/security";
 
 const prisma = new PrismaClient();
 
@@ -41,18 +43,26 @@ async function main() {
 
   console.log(`✓ Partners seeded: KEX (${kexPartner.id}), Flash, SCG`);
 
-  // 2. Seed Admin User
-  await prisma.adminUser.upsert({
-    where: { username: "admin" },
-    update: {},
-    create: {
-      username: "admin",
-      passwordHash: "admin123", // For local dev demo
-      role: "ADMIN",
-    },
-  });
-
-  console.log("✓ Admin user created: admin / admin123");
+  // 2. Seed Admin User (only if it does not exist yet; never overwrites a real password)
+  const existingAdmin = await prisma.adminUser.findUnique({ where: { username: "admin" } });
+  if (existingAdmin) {
+    console.log("✓ Admin user already exists (password unchanged)");
+  } else {
+    const initialPassword =
+      process.env.SEED_ADMIN_PASSWORD || crypto.randomBytes(9).toString("base64url");
+    await prisma.adminUser.create({
+      data: {
+        username: "admin",
+        passwordHash: await hashPassword(initialPassword),
+        role: "SUPERADMIN",
+      },
+    });
+    console.log(
+      process.env.SEED_ADMIN_PASSWORD
+        ? "✓ Admin user created: admin (password from SEED_ADMIN_PASSWORD)"
+        : `✓ Admin user created: admin / ${initialPassword}  <- save this now, it is shown only once`
+    );
+  }
 
   // 3. Clear existing applications if any or seed fresh realistic applicants
   const currentCount = await prisma.driverApplication.count();

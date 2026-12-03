@@ -1,19 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans_Thai, IBM_Plex_Mono } from "next/font/google";
+import { Kanit, Inter, Poppins } from "next/font/google";
 import "./globals.css";
 import BackToTop from "@/components/BackToTop";
 
-const plexThai = IBM_Plex_Sans_Thai({
+const kanit = Kanit({
   subsets: ["thai", "latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-plex-thai",
+  weight: ["300", "400", "500", "600", "700", "800"],
+  variable: "--font-kanit",
   display: "swap",
 });
 
-const plexMono = IBM_Plex_Mono({
+const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-plex-mono",
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const poppins = Poppins({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  variable: "--font-poppins",
   display: "swap",
 });
 
@@ -21,7 +27,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
-  themeColor: "#16130F",
+  themeColor: "#D32F2F",
 };
 
 export const metadata: Metadata = {
@@ -58,8 +64,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="th" className={`${plexThai.variable} ${plexMono.variable} scroll-smooth`}>
-      <body className="min-h-screen bg-paper text-ink font-sans antialiased selection:bg-brand selection:text-white">
+    <html lang="th" className={`${kanit.variable} ${inter.variable} ${poppins.variable} scroll-smooth`}>
+      <body className="min-h-screen bg-white text-[#1C1C1C] font-sans antialiased selection:bg-[#D32F2F] selection:text-white">
         {children}
         <BackToTop />
       </body>

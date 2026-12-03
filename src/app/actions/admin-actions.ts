@@ -2,14 +2,21 @@
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import {
   hashPassword,
   verifyPassword,
   signSessionToken,
   requireAdminAuth,
   checkRateLimit,
+  sessionCookieOptions,
+  passwordPolicyError,
+  canManageUsers,
+  clientIpFrom,
+  SESSION_COOKIE,
 } from "@/lib/security";
+
+const ALLOWED_ROLES = ["SUPERADMIN", "ADMIN", "STAFF"] as const;
 
 export type ApplicationFilter = {
   status?: string;
@@ -356,6 +363,10 @@ export async function deleteApplication(applicationId: string) {
 }
 
 export async function getPartners() {
+  const auth = await requireAdminAuth();
+  if (!auth.authorized) {
+    return { success: false, error: "Unauthorized", data: [] };
+  }
   try {
     const partners = await prisma.partner.findMany({
       include: {
@@ -438,32 +449,25 @@ export async function adminLoginAction(usernameInput: string, passwordInput: str
       return { success: false, error: "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน" };
     }
 
-    // Rate limiting: max 5 login attempts per 60 seconds per username
-    const rateLimit = checkRateLimit(`login:${username}`, 5, 60 * 1000);
-    if (!rateLimit.allowed) {
+    // Rate limiting: per username AND per IP (stops password spraying across many usernames)
+    const ip = clientIpFrom(await headers());
+    const rateLimit = checkRateLimit(`login:${username.toLowerCase()}`, 5, 60 * 1000);
+    const ipLimit = checkRateLimit(`login-ip:${ip}`, 20, 15 * 60 * 1000);
+    if (!rateLimit.allowed || !ipLimit.allowed) {
       return {
         success: false,
         error: "คุณพยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอ 1 นาทีแล้วลองใหม่อีกครั้ง (Rate Limited)",
       };
     }
 
+    // NOTE: no account is ever auto-created here. Create admins with `npm run create-user`.
     let user = await prisma.adminUser.findUnique({
       where: { username },
     });
 
-    // Auto-seed admin user with hashed password if table is empty
-    if (!user && username === "admin" && password === "admin123") {
-      const hashedInitial = await hashPassword("admin123");
-      user = await prisma.adminUser.create({
-        data: {
-          username: "admin",
-          passwordHash: hashedInitial,
-          role: "ADMIN",
-        },
-      });
-    }
-
     if (!user) {
+      // Spend similar time as a real check so usernames can't be probed by timing.
+      await verifyPassword(password, "00000000000000000000000000000000:" + "0".repeat(128));
       return { success: false, error: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" };
     }
 
@@ -476,23 +480,20 @@ export async function adminLoginAction(usernameInput: string, passwordInput: str
     // Transparently upgrade legacy plaintext password to secure salted scrypt hash
     if (!user.passwordHash.includes(":")) {
       const upgradedHash = await hashPassword(password);
-      await prisma.adminUser.update({
+      user = await prisma.adminUser.update({
         where: { id: user.id },
         data: { passwordHash: upgradedHash },
       });
     }
 
-    // Sign session token with HMAC
-    const signedSession = signSessionToken(user.id);
+    // Signed, expiring session bound to the current password
+    const signedSession = signSessionToken(user);
+    if (!signedSession) {
+      return { success: false, error: "ระบบยังไม่ได้ตั้งค่า SESSION_SECRET กรุณาติดต่อผู้ดูแลเซิร์ฟเวอร์" };
+    }
 
     const cookieStore = await cookies();
-    cookieStore.set("admin_session", signedSession, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-    });
+    cookieStore.set(SESSION_COOKIE, signedSession, sessionCookieOptions());
 
     return {
       success: true,
@@ -511,7 +512,7 @@ export async function adminLoginAction(usernameInput: string, passwordInput: str
 export async function adminLogoutAction() {
   try {
     const cookieStore = await cookies();
-    cookieStore.delete("admin_session");
+    cookieStore.delete(SESSION_COOKIE);
     return { success: true };
   } catch (error) {
     console.error("Logout error:", error);
@@ -545,13 +546,19 @@ export async function changeAdminPasswordAction(currentPasswordInput: string, ne
       return { success: false, error: "กรุณากรอกรหัสผ่านปัจจุบันและรหัสผ่านใหม่" };
     }
 
-    if (newPassword.length < 4) {
-      return { success: false, error: "รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 4 ตัวอักษร" };
+    const policyError = passwordPolicyError(newPassword);
+    if (policyError) {
+      return { success: false, error: policyError };
     }
 
     const auth = await requireAdminAuth();
     if (!auth.authorized || !auth.user) {
       return { success: false, error: "กรุณาเข้าสู่ระบบก่อนเปลี่ยนรหัสผ่าน" };
+    }
+
+    const changeLimit = checkRateLimit(`change-pw:${auth.user.id}`, 5, 15 * 60 * 1000);
+    if (!changeLimit.allowed) {
+      return { success: false, error: "ลองบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่" };
     }
 
     const user = await prisma.adminUser.findUnique({
@@ -570,12 +577,20 @@ export async function changeAdminPasswordAction(currentPasswordInput: string, ne
     // Securely hash the new password
     const hashedNew = await hashPassword(newPassword);
 
-    await prisma.adminUser.update({
+    const updatedUser = await prisma.adminUser.update({
       where: { id: user.id },
       data: { passwordHash: hashedNew },
     });
 
-    return { success: true, message: `เปลี่ยนรหัสผ่านของบัญชี "${user.username}" สำเร็จเรียบร้อยแล้ว` };
+    // Sessions are bound to the password, so all other devices are now logged out.
+    // Re-issue this device's session so the current user stays signed in.
+    const fresh = signSessionToken(updatedUser);
+    if (fresh) {
+      const cookieStore = await cookies();
+      cookieStore.set(SESSION_COOKIE, fresh, sessionCookieOptions());
+    }
+
+    return { success: true, message: `เปลี่ยนรหัสผ่านของบัญชี "${user.username}" สำเร็จเรียบร้อยแล้ว (อุปกรณ์อื่นที่ล็อกอินอยู่จะถูกออกจากระบบ)` };
   } catch (error) {
     console.error("Change password error:", error);
     return { success: false, error: "เกิดข้อผิดพลาดในการเปลี่ยนรหัสผ่าน" };
@@ -621,8 +636,12 @@ export async function getAdminUsersAction() {
 
 export async function createAdminUserAction(usernameInput: string, passwordInput: string, roleInput: string = "ADMIN") {
   const auth = await requireAdminAuth();
-  if (!auth.authorized) {
+  if (!auth.authorized || !auth.user) {
     return { success: false, error: "Unauthorized: ไม่มีสิทธิ์ดำเนินการ" };
+  }
+  const requesterRole = (auth.user.role || "").toUpperCase();
+  if (!canManageUsers(requesterRole)) {
+    return { success: false, error: "สิทธิ์ไม่เพียงพอ: เฉพาะ Admin หรือ Super Admin เท่านั้นที่สร้างผู้ใช้ได้" };
   }
 
   try {
@@ -630,12 +649,20 @@ export async function createAdminUserAction(usernameInput: string, passwordInput
     const password = passwordInput.trim();
     const role = roleInput.trim().toUpperCase() || "ADMIN";
 
-    if (!username || username.length < 3) {
-      return { success: false, error: "ชื่อผู้ใช้ต้องมีความยาวอย่างน้อย 3 ตัวอักษร" };
+    if (!(ALLOWED_ROLES as readonly string[]).includes(role)) {
+      return { success: false, error: "ระดับสิทธิ์ไม่ถูกต้อง" };
+    }
+    if (role === "SUPERADMIN" && requesterRole !== "SUPERADMIN") {
+      return { success: false, error: "เฉพาะ Super Admin เท่านั้นที่สร้างบัญชี Super Admin ได้" };
     }
 
-    if (!password || password.length < 6) {
-      return { success: false, error: "รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร" };
+    if (!username || username.length < 3 || username.length > 50 || !/^[A-Za-z0-9._-]+$/.test(username)) {
+      return { success: false, error: "ชื่อผู้ใช้ต้องยาว 3-50 ตัวอักษร ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีด และขีดล่าง" };
+    }
+
+    const policyError = passwordPolicyError(password);
+    if (policyError) {
+      return { success: false, error: policyError };
     }
 
     // Check if username already exists
@@ -683,8 +710,21 @@ export async function deleteAdminUserAction(userId: string) {
   }
 
   try {
+    const requesterRole = (auth.user.role || "").toUpperCase();
+    if (!canManageUsers(requesterRole)) {
+      return { success: false, error: "สิทธิ์ไม่เพียงพอ: เฉพาะ Admin หรือ Super Admin เท่านั้นที่ลบผู้ใช้ได้" };
+    }
+
     if (auth.user.id === userId) {
       return { success: false, error: "คุณไม่สามารถลบบัญชีผู้ใช้ของตัวเองที่กำลังล็อกอินอยู่ได้" };
+    }
+
+    const target = await prisma.adminUser.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!target) {
+      return { success: false, error: "ไม่พบบัญชีผู้ใช้งาน" };
+    }
+    if ((target.role || "").toUpperCase() === "SUPERADMIN" && requesterRole !== "SUPERADMIN") {
+      return { success: false, error: "เฉพาะ Super Admin เท่านั้นที่ลบบัญชี Super Admin ได้" };
     }
 
     const totalAdmins = await prisma.adminUser.count();
@@ -723,8 +763,9 @@ export async function resetUserPasswordByAdminAction(
 
   try {
     const newPassword = newPasswordInput.trim();
-    if (!newPassword || newPassword.length < 4) {
-      return { success: false, error: "รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 4 ตัวอักษร" };
+    const policyError = passwordPolicyError(newPassword);
+    if (policyError) {
+      return { success: false, error: policyError };
     }
 
     const targetUser = await prisma.adminUser.findUnique({

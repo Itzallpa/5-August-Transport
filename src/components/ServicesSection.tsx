@@ -1,8 +1,7 @@
-import { Truck, Box, ShieldCheck, Clock, MapPin, Warehouse, ArrowUpRight } from "lucide-react";
-import SectionHeading from "@/components/ui/SectionHeading";
+import { Truck, Box, ShieldCheck, Clock, MapPin, Warehouse, ArrowRight, CheckCircle2 } from "lucide-react";
 import type { SiteContentData } from "@/app/actions/site-content-actions";
 import type { SiteLayout } from "@/lib/site-layout";
-import { Editable } from "@/components/editor/EditorContext";
+import { Editable, EditText } from "@/components/editor/EditorContext";
 
 export default function ServicesSection({
   content,
@@ -11,7 +10,8 @@ export default function ServicesSection({
   content?: Partial<SiteContentData>;
   layout?: SiteLayout;
 }) {
-  const badge = layout?.textOverrides?.["t:services:badge"] || "บริการ";
+  const o = layout?.textOverrides;
+  const badge = layout?.textOverrides?.["t:services:badge"] || "OUR SERVICES";
   const title = layout?.textOverrides?.["t:services:title"] || "บริการขนส่งสินค้ามาตรฐานระดับประเทศ";
   const subtitle =
     layout?.textOverrides?.["t:services:subtitle"] ||
@@ -80,56 +80,41 @@ export default function ServicesSection({
   ];
 
   return (
-    <section id="services" className="py-20 sm:py-28 bg-paper">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          label={<Editable field="t:services:badge" value={badge} noTransform />}
-          title={<Editable field="t:services:title" value={title} noTransform />}
-          intro={<Editable field="t:services:subtitle" value={subtitle} multiline noTransform />}
-        />
-
-        {/* Column labels (desktop) */}
-        <div className="hidden md:grid grid-cols-12 gap-6 pb-3 eyebrow text-muted border-b border-ink">
-          <span className="col-span-5">บริการ</span>
-          <span className="col-span-2">ความจุ</span>
-          <span className="col-span-2">น้ำหนักบรรทุก</span>
-          <span className="col-span-3">เหมาะกับงาน</span>
+    <section id="services" className="section">
+      <div className="wrap">
+        <div className="max-w-2xl mb-12 sm:mb-16">
+          <span className="eyebrow">
+            <Editable field="t:services:badge" value={badge} noTransform />
+          </span>
+          <h2 className="h2">
+            <Editable field="t:services:title" value={title} noTransform />
+          </h2>
+          <p className="lead mt-4">
+            <Editable field="t:services:subtitle" value={subtitle} multiline noTransform />
+          </p>
         </div>
 
-        <ul>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-10 border-t border-[#E7E5E4]">
           {services.map((s) => {
             const Icon = s.icon;
             return (
-              <li key={s.id} className="border-b border-line">
-                <a
-                  href={s.href}
-                  className="group grid grid-cols-12 gap-x-6 gap-y-2 py-6 md:py-7 -mx-4 px-4 hover:bg-paper-2 transition-colors"
-                >
-                  <div className="col-span-12 md:col-span-5 flex items-start gap-4">
-                    <Icon className="w-5 h-5 mt-1 text-brand shrink-0" aria-hidden />
-                    <div>
-                      <h3 className="text-xl text-ink font-medium leading-snug">{s.title}</h3>
-                      <p className="text-sm text-muted mt-0.5">{s.titleEn}</p>
-                    </div>
-                  </div>
-                  <p className="col-span-6 md:col-span-2 font-mono text-sm text-ink tabular md:pt-1.5">
-                    <span className="md:hidden text-muted">ความจุ </span>{s.cbm}
-                  </p>
-                  <p className="col-span-6 md:col-span-2 font-mono text-sm text-ink tabular md:pt-1.5">
-                    <span className="md:hidden text-muted">น้ำหนัก </span>{s.weight}
-                  </p>
-                  <div className="col-span-12 md:col-span-3 flex items-start justify-between gap-4">
-                    <p className="text-sm text-ink-soft leading-relaxed">{s.desc}</p>
-                    <ArrowUpRight
-                      className="w-5 h-5 shrink-0 text-muted group-hover:text-brand group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
-                      aria-hidden
-                    />
-                  </div>
+              <div key={s.id} className="py-8 border-b border-[#E7E5E4] flex flex-col">
+                <Icon className="w-6 h-6 text-[#D32F2F]" strokeWidth={1.5} />
+                <h3 className="text-lg font-medium text-[#1C1C1C] mt-5 leading-snug"><EditText k={`services:${s.id}:title`} def={s.title} overrides={o} /></h3>
+                <span className="text-sm muted"><EditText k={`services:${s.id}:titleEn`} def={s.titleEn} overrides={o} /></span>
+
+                <p className="text-sm text-[#44403C] mt-4">
+                  <EditText k={`services:${s.id}:cbm`} def={s.cbm} overrides={o} /> · <EditText k={`services:${s.id}:weight`} def={s.weight} overrides={o} />
+                </p>
+                <p className="text-[15px] text-[#57534E] leading-relaxed mt-2 flex-1"><EditText k={`services:${s.id}:desc`} def={s.desc} overrides={o} multiline /></p>
+
+                <a href={s.href} className="text-link text-sm mt-5 self-start">
+                  <EditText k="services:linkLabel" def="ดูรายละเอียดเพิ่มเติม" overrides={o} />
                 </a>
-              </li>
+              </div>
             );
           })}
-        </ul>
+        </div>
       </div>
     </section>
   );

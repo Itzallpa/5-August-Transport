@@ -1,132 +1,100 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { useEscapeKey } from "@/lib/use-escape-key";
+import { useState } from "react";
 import Image from "next/image";
-import { Play, X } from "lucide-react";
+import { CheckCircle2, ShieldCheck, Award, X, Truck, Phone } from "lucide-react";
 import { COMPANY_INFO } from "@/lib/constants";
-import { Editable, ImageEditButton } from "@/components/editor/EditorContext";
+import { Editable, EditText, ImageEditButton } from "@/components/editor/EditorContext";
+import type { SiteLayout } from "@/lib/site-layout";
 import type { SiteContentData } from "@/app/actions/site-content-actions";
-import SectionHeading from "@/components/ui/SectionHeading";
 
-export default function AboutSection({ content }: { content?: Partial<SiteContentData> }) {
+export default function AboutSection({ content, layout }: { content?: Partial<SiteContentData>; layout?: SiteLayout }) {
+  const o = layout?.textOverrides;
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
-  const closeVideo = useCallback(() => setIsVideoModalOpen(false), []);
-  useEscapeKey(isVideoModalOpen, closeVideo);
 
+  const phone = content?.phone || COMPANY_INFO.phone;
+  const phoneRaw = content?.phoneRaw || COMPANY_INFO.phoneRaw;
   const nameTh = content?.nameTh || COMPANY_INFO.nameTh;
-  const aboutImage = content?.aboutImageUrl || "/images/operations.jpg";
-  const aboutBadge = content?.aboutBadge || "เกี่ยวกับเรา";
-  const aboutTitle = content?.aboutTitle || "ขนส่งที่ธุรกิจวางใจ มากว่าสิบปี";
-  const aboutSubtitle =
-    content?.aboutSubtitle || "มุ่งมั่นสร้างมาตรฐานใหม่แห่งการขนส่งไทย ด้วยความซื่อสัตย์ ตรงเวลา และความปลอดภัยสูงสุด";
+  const aboutImage = content?.aboutImageUrl || "/images/thai_transport_loading.jpg";
+  const aboutBadge = content?.aboutBadge || "ABOUT US";
+  const aboutTitle = content?.aboutTitle || "Trusted & Faster Logistic Service Provider";
+  const aboutExpYears = content?.aboutExpYears || "10+ Years Experience";
+  const aboutExpText =
+    content?.aboutExpText || "ประสบการณ์กว่า 10 ปี ในธุรกิจขนส่งและโลจิสติกส์มืออาชีพ";
   const aboutStory1 =
     content?.aboutStory1 ||
-    "ผู้ให้บริการขนส่งสินค้าและโลจิสติกส์ครบวงจรในประเทศไทย ร่วมกับพันธมิตรระดับประเทศอย่าง KEX Express ในงานสายหลัก Linehaul ทั่วประเทศ";
+    " ผู้เชี่ยวชาญด้านการให้บริการขนส่งสินค้าและโซลูชันโลจิสติกส์ครบวงจรในประเทศไทย ดำเนินธุรกิจด้วยความซื่อสัตย์ ตรงต่อเวลา และรักษามาตรฐานความปลอดภัยสูงสุด ร่วมมือกับพันธมิตรชั้นนำระดับประเทศ อาทิ KEX Express ในการวิ่งงานสายหลัก Linehaul (LH) ทั่วประเทศ";
   const aboutStory2 =
     content?.aboutStory2 ||
-    "กองรถกว่า 200 คัน ทั้ง 4 ล้อตู้ทึบ 4 ล้อจัมโบ้ 6 ล้อ และงานเหมาคัน ทุกคันติดตั้ง GPS และควบคุมความเร็วตลอด 24 ชั่วโมง";
-  const aboutExpYears = content?.aboutExpYears || "10+ ปี";
-  const aboutExpText = content?.aboutExpText || "ความเชี่ยวชาญในธุรกิจขนส่งและโลจิสติกส์";
-  const capital = content?.aboutRegisteredCapital || "5,000,000 บาท (ชำระเต็มจำนวน)";
-  const vision =
-    content?.aboutVision || "เป็นผู้นำด้านโลจิสติกส์ที่ได้รับความไว้วางใจสูงสุดในประเทศไทย";
-  const mission =
-    content?.aboutMission || "ส่งมอบสินค้าทุกชิ้นอย่างปลอดภัย ตรงเวลา และพัฒนาคุณภาพชีวิตของคนขับรถร่วม";
-  const opsBadge = content?.aboutOperationsBadge || "24/7 Logistics Control Tower";
-  const opsSub = content?.aboutOperationsSub || "ติดตามสถานะความปลอดภัยและ GPS ทุกคัน";
-
-  const facts = [
-    { label: "ประสบการณ์", field: "aboutExpYears", value: aboutExpYears, note: { field: "aboutExpText", value: aboutExpText } },
-    { label: "ทุนจดทะเบียน", field: "aboutRegisteredCapital", value: capital },
-    { label: "พันธมิตรหลัก", value: "KEX Express — Linehaul" },
-    { label: "พื้นที่ให้บริการ", value: "ทุกภูมิภาคทั่วประเทศไทย" },
-  ];
+    "เรามีความพร้อมทั้งกองยานพาหนะขนาดใหญ่กว่า 200 คัน ทั้งรถ 4 ล้อตู้ทึบ, 4 ล้อจัมโบ้, 6 ล้อ และงานเหมาคัน ทุนจดทะเบียน 5,000,000 บาท (ชำระเต็มจำนวน) พร้อมระบบควบคุมความเร็วด้วย GPS ตลอด 24 ชั่วโมง";
 
   return (
-    <section id="about" className="py-20 sm:py-28 bg-paper">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          index="01"
-          label={<Editable field="aboutBadge" value={aboutBadge} noTransform />}
-          title={<Editable field="aboutTitle" value={aboutTitle} noTransform />}
-          intro={<Editable field="aboutSubtitle" value={aboutSubtitle} multiline noTransform />}
-        />
+    <section id="about" className="section">
+      <div className="wrap">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+          <div className="lg:col-span-5">
+            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md bg-[#F5F5F4]">
+              <Image
+                src={aboutImage}
+                alt="5 August Transport Team & Operations"
+                fill
+                sizes="(max-width: 1024px) 100vw, 45vw"
+                className="object-cover object-center"
+              />
+              <ImageEditButton field="aboutImageUrl" label="📷 เปลี่ยนรูปภาพ" className="absolute top-3 right-3 z-30" />
+            </div>
+            <div className="mt-5 pt-5 border-t border-[#E7E5E4] flex items-baseline gap-4">
+              <span className="text-2xl font-medium text-[#1C1C1C] whitespace-nowrap">
+                <Editable field="aboutExpYears" value={aboutExpYears} noTransform />
+              </span>
+              <span className="text-sm muted">
+                <Editable field="aboutExpText" value={aboutExpText} noTransform />
+              </span>
+            </div>
+          </div>
 
-        <div className="grid lg:grid-cols-12 gap-10 lg:gap-12">
-          {/* Story */}
-          <div className="lg:col-span-5 space-y-5 text-ink-soft leading-relaxed">
-            <p className="text-lg text-ink">
-              {!aboutStory1.includes(nameTh) && <span className="font-semibold">{nameTh} </span>}
+          <div className="lg:col-span-7">
+            <span className="eyebrow">
+              <Editable field="aboutBadge" value={aboutBadge} noTransform />
+            </span>
+            <h2 className="h2">
+              <Editable field="aboutTitle" value={aboutTitle} noTransform />
+            </h2>
+
+            <p className="lead mt-6">
+              <span className="text-[#1C1C1C] font-normal">{nameTh} (5 AUGUST TRANSPORT)</span>{" "}
               <Editable field="aboutStory1" value={aboutStory1} multiline noTransform />
             </p>
-            <p>
+            <p className="lead mt-4">
               <Editable field="aboutStory2" value={aboutStory2} multiline noTransform />
             </p>
 
-            <dl className="pt-4 grid sm:grid-cols-2 gap-x-8 border-t border-line">
-              {facts.map((f) => (
-                <div key={f.label} className="py-4 border-b border-line">
-                  <dt className="eyebrow text-muted">{f.label}</dt>
-                  <dd className="mt-1.5 text-ink font-medium">
-                    {f.field ? <Editable field={f.field} value={f.value} noTransform /> : f.value}
-                    {f.note && (
-                      <span className="block text-sm font-normal text-muted mt-0.5">
-                        <Editable field={f.note.field} value={f.note.value} noTransform />
-                      </span>
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+            <ul className="dash-list grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5 mt-8 text-[15px] text-[#1C1C1C]">
+              <li><EditText k="about:point1" def="พันธมิตรขนส่ง KEX Express - Linehaul" overrides={o} /></li>
+              <li><EditText k="about:point2" def="ทุนจดทะเบียน 5,000,000 บาท (มั่นคง 100%)" overrides={o} /></li>
+              <li><EditText k="about:point3" def="ระบบ GPS Tracking และประกันภัยสินค้า" overrides={o} /></li>
+              <li><EditText k="about:point4" def="บริการวิ่งงานครอบคลุมทุกภูมิภาคทั่วไทย" overrides={o} /></li>
+            </ul>
 
-          {/* Photo + vision/mission */}
-          <div className="lg:col-span-7">
-            <figure className="relative">
-              <div className="relative aspect-[16/10] bg-ink overflow-hidden">
-                <Image
-                  src={aboutImage}
-                  alt="ศูนย์ควบคุมการเดินรถ 5 August Transport"
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 58vw"
-                  className="object-cover"
-                />
-                <ImageEditButton field="aboutImageUrl" label="เปลี่ยนรูปภาพ" className="absolute top-3 right-3 z-30" />
-                <button
-                  type="button"
-                  onClick={() => setIsVideoModalOpen(true)}
-                  className="absolute left-4 bottom-4 inline-flex items-center gap-3 h-12 pl-2 pr-5 bg-paper text-ink text-sm font-medium hover:bg-white transition-colors"
-                >
-                  <span className="w-8 h-8 inline-flex items-center justify-center bg-brand text-white">
-                    <Play className="w-3.5 h-3.5 fill-current" aria-hidden />
-                  </span>
-                  ดูวิดีโอแนะนำบริษัท
-                </button>
-              </div>
-              <figcaption className="mt-3 flex flex-wrap justify-between gap-2 text-sm text-muted">
-                <span className="text-ink">
-                  <Editable field="aboutOperationsBadge" value={opsBadge} noTransform />
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-4 mt-10">
+              <button
+                type="button"
+                onClick={() => setIsVideoModalOpen(true)}
+                className="group flex items-center gap-3 text-left"
+                aria-label="Play Video Presentation"
+              >
+                <span className="w-10 h-10 rounded-full border border-[#D6D3D1] group-hover:border-[#1C1C1C] flex items-center justify-center transition-colors">
+                  <span className="block w-0 h-0 ml-0.5 border-l-[9px] border-l-[#D32F2F] border-y-[6px] border-y-transparent" />
                 </span>
                 <span>
-                  <Editable field="aboutOperationsSub" value={opsSub} noTransform />
+                  <span className="block text-[15px] text-[#1C1C1C] font-normal"><EditText k="about:videoTitle" def="วิดีโอแนะนำบริษัท" overrides={o} /></span>
+                  <span className="block text-[13px] muted"><EditText k="about:videoSub" def="ชมภาพบรรยากาศการทำงาน" overrides={o} /></span>
                 </span>
-              </figcaption>
-            </figure>
+              </button>
 
-            <div className="mt-10 grid sm:grid-cols-2 gap-8">
-              <div>
-                <h3 className="eyebrow text-brand">วิสัยทัศน์</h3>
-                <p className="mt-3 text-ink leading-relaxed">
-                  <Editable field="aboutVision" value={vision} multiline noTransform />
-                </p>
-              </div>
-              <div>
-                <h3 className="eyebrow text-brand">พันธกิจ</h3>
-                <p className="mt-3 text-ink leading-relaxed">
-                  <Editable field="aboutMission" value={mission} multiline noTransform />
-                </p>
-              </div>
+              <a href={`tel:${phoneRaw}`} className="text-link text-[15px]">
+                โทร: {phone}
+              </a>
             </div>
           </div>
         </div>
@@ -134,26 +102,22 @@ export default function AboutSection({ content }: { content?: Partial<SiteConten
 
       {isVideoModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/90"
-          role="dialog"
-          aria-modal="true"
-          aria-label="วิดีโอแนะนำบริษัท"
-          onClick={closeVideo}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80"
+          onClick={() => setIsVideoModalOpen(false)}
         >
-          <div className="relative w-full max-w-4xl bg-black" onClick={(e) => e.stopPropagation()}>
+          <div className="relative w-full max-w-3xl bg-black rounded-md overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <button
-              onClick={closeVideo}
-              autoFocus
-              className="absolute -top-12 right-0 w-11 h-11 inline-flex items-center justify-center text-paper hover:text-white"
-              aria-label="ปิดวิดีโอ"
+              onClick={() => setIsVideoModalOpen(false)}
+              className="absolute top-3 right-3 z-10 p-1.5 text-white/80 hover:text-white"
+              aria-label="Close modal"
             >
-              <X className="w-6 h-6" />
+              <X className="w-5 h-5" strokeWidth={1.5} />
             </button>
             <div className="aspect-video w-full">
               <iframe
                 className="w-full h-full"
                 src="https://www.youtube.com/embed/DWRcNpR6Kdc?autoplay=1"
-                title="วิดีโอแนะนำ 5 August Transport"
+                title="5 August Transport Logistics Video"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
               />

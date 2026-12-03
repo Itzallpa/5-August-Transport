@@ -1,6 +1,17 @@
+import Link from "next/image";
 import Image from "next/image";
-import { ArrowUpRight } from "lucide-react";
-import { COMPANY_INFO, resolveLineId } from "@/lib/constants";
+import {
+  Phone,
+  Mail,
+  MapPin,
+  Clock,
+  ArrowRight,
+  MessageSquare,
+  ShieldCheck,
+  Send,
+  Truck,
+} from "lucide-react";
+import { COMPANY_INFO } from "@/lib/constants";
 import type { SiteContentData } from "@/app/actions/site-content-actions";
 
 export default function Footer({ content }: { content?: Partial<SiteContentData> }) {
@@ -10,137 +21,100 @@ export default function Footer({ content }: { content?: Partial<SiteContentData>
   const phoneRaw = content?.phoneRaw || COMPANY_INFO.phoneRaw;
   const email = content?.email || COMPANY_INFO.email;
   const address = content?.address || COMPANY_INFO.address;
-  const lineId = resolveLineId(content?.lineId);
+  const lineId = content?.lineId || COMPANY_INFO.lineId;
   const operatingHours = content?.operatingHours || COMPANY_INFO.operatingHours;
-  const ctaBadge = content?.footerContactBadge || "ติดต่อฝ่ายปฏิบัติการเดินรถ";
-  const ctaTitle =
-    content?.footerContactTitle || "พร้อมเป็นพันธมิตรโลจิสติกส์ที่ขับเคลื่อนธุรกิจของคุณ";
-  const ctaSubtitle =
-    content?.footerContactSubtitle ||
-    "ปรึกษางานขนส่งประจำโรงงาน เหมาเที่ยว หรือกระจายสินค้า DC โทรหาเราได้ตลอด 24 ชั่วโมง";
-  const copyright = content?.footerCopyright || `© ${new Date().getFullYear()} ${nameTh} สงวนลิขสิทธิ์`;
-  const lineHref = `https://line.me/R/ti/p/${lineId}`;
 
-  const columns = [
-    {
-      title: "บริษัท",
-      links: [
-        { href: "#about", label: "เกี่ยวกับเรา" },
-        { href: "#team", label: "ทีมงาน" },
-        { href: "#gallery", label: "ภาพการทำงาน" },
-        { href: "#recruitment", label: "ร่วมงานกับเรา" },
-      ],
-    },
-    {
-      title: "บริการ",
-      links: [
-        { href: "#services", label: "บริการขนส่ง" },
-        { href: "#solutions", label: "ประเภทรถ" },
-        { href: "#pricing", label: "อัตราค่าบริการ" },
-        { href: "#quote", label: "คำนวณราคา" },
-      ],
-    },
-  ];
+  const colHead = "text-[13px] text-[#A8A29E] mb-4";
+  const linkCls = "hover:text-white transition-colors";
 
   return (
-    <footer id="contact" className="bg-ink text-paper">
-      {/* Closing CTA */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-28">
-        <p className="eyebrow text-paper/60 flex items-center gap-3">
-          <span className="inline-block w-8 h-px bg-brand" aria-hidden />
-          {ctaBadge}
-        </p>
-        <h2 className="mt-6 max-w-4xl text-3xl sm:text-5xl lg:text-6xl font-semibold tracking-tight">
-          {ctaTitle}
-        </h2>
-        <p className="mt-6 max-w-2xl text-paper/70 text-lg leading-relaxed">{ctaSubtitle}</p>
-
-        <div className="mt-12 grid md:grid-cols-3 border-t border-line-dark">
-          <a
-            href={`tel:${phoneRaw}`}
-            className="group py-6 md:pr-6 border-b md:border-b-0 border-line-dark flex items-end justify-between gap-4"
-          >
-            <span>
-              <span className="block text-xs text-paper/60">โทร 24 ชั่วโมง</span>
-              <span className="mt-1 block font-mono text-2xl sm:text-3xl tabular group-hover:text-white">{phone}</span>
-            </span>
-            <ArrowUpRight className="w-5 h-5 text-paper/40 group-hover:text-brand transition-colors" aria-hidden />
-          </a>
-          <a
-            href={lineHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group py-6 md:px-6 md:border-l border-b md:border-b-0 border-line-dark flex items-end justify-between gap-4"
-          >
-            <span>
-              <span className="block text-xs text-paper/60">LINE</span>
-              <span className="mt-1 block font-mono text-2xl sm:text-3xl group-hover:text-white">{lineId}</span>
-            </span>
-            <ArrowUpRight className="w-5 h-5 text-paper/40 group-hover:text-[#06C755] transition-colors" aria-hidden />
-          </a>
-          <a
-            href={`mailto:${email}`}
-            className="group py-6 md:pl-6 md:border-l border-line-dark flex items-end justify-between gap-4 min-w-0"
-          >
-            <span className="min-w-0">
-              <span className="block text-xs text-paper/60">อีเมล</span>
-              <span className="mt-1 block text-lg sm:text-xl truncate group-hover:text-white">{email}</span>
-            </span>
-            <ArrowUpRight className="w-5 h-5 shrink-0 text-paper/40 group-hover:text-brand transition-colors" aria-hidden />
-          </a>
-        </div>
-      </div>
-
-      {/* Directory */}
-      <div className="border-t border-line-dark">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid gap-10 md:grid-cols-12">
-          <div className="md:col-span-5">
-            <div className="relative h-14 w-44 bg-paper p-2">
+    <footer id="contact" className="bg-[#1C1C1C] text-[#D6D3D1] text-sm">
+      <div className="wrap pt-16 pb-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-12">
+          <div className="lg:col-span-4">
+            <div className="relative h-12 w-36 bg-white rounded p-1.5">
               <Image
                 src={content?.logoUrl || "/images/logo.png"}
-                alt="5 August Transport"
+                alt="5 August Transport Logo"
                 fill
-                sizes="176px"
-                className="object-contain p-1.5"
+                className="object-contain p-1"
               />
             </div>
-            <p className="mt-6 text-sm text-paper/70 leading-relaxed max-w-sm">{address}</p>
-            <p className="mt-3 text-sm text-paper/50">{operatingHours}</p>
+            <p className="leading-relaxed mt-5 text-[#A8A29E]">
+              บริษัท 5 สิงหา ทรานสปอร์ต จำกัด ผู้ให้บริการขนส่งสินค้าและโลจิสติกส์ด่วนทั่วไทย พันธมิตร KEX Express Linehaul มุ่งมั่นส่งต่อความมั่นใจในทุกการเดินทาง ด้วยมาตรฐานความปลอดภัยสูงสุด
+            </p>
+            <div className="space-y-2 mt-6">
+              <p className="leading-relaxed">{address}</p>
+              <p>
+                <a href={`tel:${phoneRaw}`} className={`${linkCls} text-white`}>
+                  {phone}
+                </a>{" "}
+                <span className="text-[#A8A29E]">(สายด่วน 24 ชม.)</span>
+              </p>
+              <p>
+                <a href={`mailto:${email}`} className={linkCls}>
+                  {email}
+                </a>
+              </p>
+              <p className="text-[#A8A29E]">{operatingHours}</p>
+            </div>
           </div>
 
-          {columns.map((col) => (
-            <nav key={col.title} className="md:col-span-2" aria-label={col.title}>
-              <h3 className="eyebrow text-paper/50">{col.title}</h3>
-              <ul className="mt-4 space-y-1">
-                {col.links.map((l) => (
-                  <li key={l.href}>
-                    <a href={l.href} className="inline-block py-1.5 text-sm text-paper/80 hover:text-white transition-colors">
-                      {l.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ))}
+          <div className="lg:col-span-2">
+            <h4 className={colHead}>Quick Links</h4>
+            <ul className="space-y-2.5">
+              <li><a href="#home" className={linkCls}>หน้าแรก (Home)</a></li>
+              <li><a href="#about" className={linkCls}>เกี่ยวกับเรา (About)</a></li>
+              <li><a href="#services" className={linkCls}>บริการขนส่ง (Services)</a></li>
+              <li><a href="#quote" className={linkCls}>คำนวณราคา (Price Quote)</a></li>
+              <li><a href="#pricing" className={linkCls}>อัตราค่าบริการ (Pricing)</a></li>
+              <li><a href="#recruitment" className={linkCls}>ร่วมงานกับเรา (Careers)</a></li>
+            </ul>
+          </div>
 
-          <div className="md:col-span-3">
-            <h3 className="eyebrow text-paper/50">พันธมิตร</h3>
-            <p className="mt-4 text-sm text-paper/80">KEX Express — Linehaul</p>
-            <a
-              href="#recruitment"
-              className="mt-6 inline-flex items-center gap-2 h-11 px-4 border border-line-dark text-sm hover:border-paper transition-colors"
-            >
-              สมัครคนขับรถร่วม
-              <ArrowUpRight className="w-4 h-4" aria-hidden />
-            </a>
+          <div className="lg:col-span-3">
+            <h4 className={colHead}>Our Services</h4>
+            <ul className="space-y-2.5">
+              <li><a href="#solutions" className={linkCls}>รถกระบะ 4 ล้อ ตู้ทึบ (City Last-Mile)</a></li>
+              <li><a href="#solutions" className={linkCls}>รถ 4 ล้อ จัมโบ้ (10.8 CBM High Capacity)</a></li>
+              <li><a href="#solutions" className={linkCls}>รถ 6 ล้อ ตู้ทึบ (Linehaul ข้ามภาค)</a></li>
+              <li><a href="#pricing" className={linkCls}>งานเหมาคันสัญญารายเดือน (Dedicated)</a></li>
+              <li><a href="#features" className={linkCls}>งานวิ่งด่วนฉุกเฉิน 24 ชม. ทั่วประเทศ</a></li>
+            </ul>
+          </div>
+
+          <div className="lg:col-span-3">
+            <h4 className={colHead}>Contact & Social</h4>
+            <p className="leading-relaxed text-[#A8A29E]">
+              ติดต่อสอบถามอัตราค่าบริการ หรือปรึกษาการขนส่งสินค้าประจำโรงงานได้ทันทีผ่าน LINE OA
+            </p>
+            <div className="flex flex-col gap-2 mt-5">
+              <a
+                href={`https://line.me/ti/p/~${lineId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn border-[#44403C] text-white hover:border-white w-full"
+              >
+                แอด LINE ID: {lineId}
+              </a>
+              <a href={`tel:${phoneRaw}`} className="btn btn-primary w-full">
+                โทรด่วน: {phone}
+              </a>
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="border-t border-line-dark">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row justify-between gap-2 text-xs text-paper/50">
-          <p>{copyright}</p>
-          <p className="font-mono uppercase tracking-wider">{nameEn}</p>
+      <div className="border-t border-[#2E2E2E]">
+        <div className="wrap py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-[13px] text-[#78716C]">
+          <p className="text-center sm:text-left">
+            &copy; 2026 <span className="text-[#D6D3D1]">{nameEn}</span> ({nameTh}). All Rights Reserved.
+          </p>
+          <div className="flex items-center gap-5">
+            <a href="#home" className={linkCls}>Privacy Policy</a>
+            <a href="#home" className={linkCls}>Terms of Service</a>
+            <a href="#recruitment" className={linkCls}>รับสมัครคนขับร่วม</a>
+          </div>
         </div>
       </div>
     </footer>

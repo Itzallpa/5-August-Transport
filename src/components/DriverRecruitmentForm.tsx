@@ -1,5 +1,6 @@
 "use client";
 
+import { escapeHtml } from "@/lib/utils";
 import { useState } from "react";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
@@ -10,14 +11,35 @@ import {
   driverApplicationSchema,
   DriverApplicationInput,
 } from "@/lib/validations";
-import { LICENSE_TYPES, VEHICLE_OPTIONS, COMPANY_INFO, resolveLineId } from "@/lib/constants";
+import { LICENSE_TYPES, VEHICLE_OPTIONS, COMPANY_INFO } from "@/lib/constants";
 import { submitDriverApplication } from "@/app/actions/driver-actions";
 import type { SiteContentData } from "@/app/actions/site-content-actions";
-import { Editable, Movable } from "@/components/editor/EditorContext";
-import SectionHeading from "@/components/ui/SectionHeading";
-import { Upload, CheckCircle2, Send, Loader2, Trash2 } from "lucide-react";
+import { Editable, EditText, Movable } from "@/components/editor/EditorContext";
+import type { SiteLayout } from "@/lib/site-layout";
+import {
+  Truck,
+  User,
+  Phone,
+  MessageSquare,
+  MapPin,
+  FileBadge,
+  Clock,
+  Upload,
+  CheckCircle2,
+  AlertCircle,
+  Coins,
+  CalendarCheck,
+  ShieldCheck,
+  Send,
+  Briefcase,
+  Loader2,
+  Trash2,
+  Eye,
+  ImageIcon,
+} from "lucide-react";
 
-export default function DriverRecruitmentForm({ content }: { content?: Partial<SiteContentData> }) {
+export default function DriverRecruitmentForm({ content, layout }: { content?: Partial<SiteContentData>; layout?: SiteLayout }) {
+  const o = layout?.textOverrides;
   const recruitBadge = content?.recruitBadge || "เปิดรับสมัครเพื่อนร่วมทาง • สร้างรายได้มั่นคง";
   const recruitTitle = content?.recruitTitle || "ร่วมงานกับเรา 5 August Transport";
   const recruitSubtitle = content?.recruitSubtitle || "เราเปิดรับทั้งผู้ที่มีรถยนต์ส่วนตัว (รถร่วมบริการ 4 ล้อ, 6 ล้อ, 10 ล้อ, เทรลเลอร์, หัวลาก) และผู้ที่ต้องการสมัครเป็นพนักงานขับรถประจำกองยานพาหนะของบริษัท มีงานวิ่งประจำจากพันธมิตรยุทธศาสตร์ (เช่น KEX) รองรับตลอดปี";
@@ -28,7 +50,7 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
   const benefit4 = content?.recruitBenefit4 || "สิทธิประโยชน์และโบนัสเที่ยวพิเศษสำหรับคนขับผลงานดี";
   const phone = content?.phone || COMPANY_INFO.phone;
   const phoneRaw = content?.phoneRaw || COMPANY_INFO.phoneRaw;
-  const lineId = resolveLineId(content?.lineId);
+  const lineId = content?.lineId || COMPANY_INFO.lineId;
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [mockFileName, setMockFileName] = useState<string | null>(null);
@@ -85,7 +107,7 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
           icon: "error",
           title: "อัปโหลดไม่สำเร็จ",
           text: data.error || "กรุณาเลือกไฟล์ภาพ JPG, PNG หรือ WEBP",
-          confirmButtonColor: "#C1121F",
+          confirmButtonColor: "#D32F2F",
         });
       }
     } catch {
@@ -93,7 +115,7 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
         icon: "error",
         title: "เกิดข้อผิดพลาด",
         text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์อัปโหลดได้",
-        confirmButtonColor: "#C1121F",
+        confirmButtonColor: "#D32F2F",
       });
     } finally {
       setIsUploadingDocument(false);
@@ -113,7 +135,7 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
             particleCount: 100,
             spread: 70,
             origin: { y: 0.6 },
-            colors: ["#C1121F", "#EF4444", "#1E293B", "#F59E0B"],
+            colors: ["#D32F2F", "#EF4444", "#1E293B", "#F59E0B"],
           });
         } catch {
           // Ignore confetti errors
@@ -125,19 +147,19 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
           title: "ส่งใบสมัครเข้าร่วมงานเรียบร้อยแล้ว!",
           html: `
             <div style="text-align: left; font-size: 14px; line-height: 1.8;">
-              <p style="margin-bottom: 8px;">ขอบคุณ คุณ <strong>${res.data.fullName}</strong> ที่สนใจร่วมงานกับบริษัท 5 สิงหา ทรานสปอร์ต จำกัด</p>
+              <p style="margin-bottom: 8px;">ขอบคุณ คุณ <strong>${escapeHtml(res.data.fullName)}</strong> ที่สนใจร่วมงานกับบริษัท 5 สิงหา ทรานสปอร์ต จำกัด</p>
               <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 12px; margin: 12px 0;">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                   <span style="color: #64748B;">รหัสอ้างอิงใบสมัคร:</span>
-                  <strong style="color: #C1121F; font-family: monospace;">${res.data.id.slice(0, 8).toUpperCase()}</strong>
+                  <strong style="color: #D32F2F; font-family: monospace;">${res.data.id.slice(0, 8).toUpperCase()}</strong>
                 </div>
                 <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                   <span style="color: #64748B;">เบอร์โทรติดต่อ:</span>
-                  <strong>${res.data.phone}</strong>
+                  <strong>${escapeHtml(res.data.phone)}</strong>
                 </div>
                 <div style="display: flex; justify-content: space-between;">
                   <span style="color: #64748B;">ประเภทยานพาหนะ:</span>
-                  <strong style="color: #18181B;">${res.data.vehicleType}</strong>
+                  <strong style="color: #18181B;">${escapeHtml(res.data.vehicleType)}</strong>
                 </div>
               </div>
               <p style="font-size: 13px; color: #475569; margin-top: 8px;">
@@ -146,7 +168,7 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
             </div>
           `,
           confirmButtonText: "ตกลง รับทราบ",
-          confirmButtonColor: "#C1121F",
+          confirmButtonColor: "#D32F2F",
         });
 
         reset();
@@ -157,7 +179,7 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
           icon: "error",
           title: "ไม่สามารถส่งใบสมัครได้",
           text: res.error || "กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง",
-          confirmButtonColor: "#C1121F",
+          confirmButtonColor: "#D32F2F",
           confirmButtonText: "ปิด",
         });
       }
@@ -166,7 +188,7 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
         icon: "error",
         title: "ระบบขัดข้องชั่วคราว",
         text: `กรุณาโทรติดต่อฝ่ายบุคคลโดยตรงที่เบอร์ ${phone} หรือแอด LINE: ${lineId}`,
-        confirmButtonColor: "#C1121F",
+        confirmButtonColor: "#D32F2F",
         confirmButtonText: "ปิด",
       });
     } finally {
@@ -180,186 +202,144 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
     }
   };
 
-  const field = (hasError: boolean) =>
-    `w-full h-11 px-3 bg-white border text-ink text-sm focus:outline-none transition-colors ${
-      hasError ? "border-brand bg-[#FBEAEA]" : "border-line focus:border-ink"
-    }`;
-
-  const benefits = [
-    { title: benefit1, note: "งานจาก KEX Express และศูนย์กระจายสินค้า DC ประจำ" },
-    { title: benefit2, note: "เงินเข้าตามรอบชัดเจน มีเงินสำรองค่าน้ำมันและเงินเบิกฉุกเฉิน" },
-    { title: benefit3, note: "ทีมประสานงานดูแลปัญหาหน้างานและเส้นทางตลอด 24 ชั่วโมง" },
-    { title: benefit4, note: "เงินพิเศษตามระยะทางและคะแนนความตรงต่อเวลา" },
-  ];
-
   return (
-    <section id="recruitment" className="py-20 sm:py-28 bg-paper-2">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          label={
-            <Movable field="recruitBadgeBox" as="span">
-              <Editable field="recruitBadge" value={recruitBadge} noTransform />
-            </Movable>
-          }
-          title={
-            <Movable field="recruitTitleBox" as="span">
-              <Editable field="recruitTitle" value={recruitTitle} noTransform />
-            </Movable>
-          }
-          intro={
-            <Movable field="recruitSubtitleBox" as="span">
-              <Editable field="recruitSubtitle" value={recruitSubtitle} multiline noTransform />
-            </Movable>
-          }
-        />
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+    <section id="recruitment" className="section section-muted">
+      <div className="wrap">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+          {/* Left: why join */}
           <div className="lg:col-span-5">
-            <Movable field="recruitIncomeBox" className="block">
-              <div className="border-t border-ink pt-5">
-                <p className="text-sm text-muted">รายได้คนขับรถร่วมโดยประมาณ</p>
-                <p className="mt-2 font-mono text-3xl sm:text-4xl text-ink tabular tracking-tight">
-                  <Editable field="recruitIncomeHighlight" value={recruitIncome} noTransform />
-                </p>
-                <p className="mt-1 text-sm text-ink-soft">จ่ายตรงงวด รับงานต่อเนื่องทุกวัน</p>
-              </div>
+            <Movable field="recruitBadgeBox" className="inline-block">
+              <span className="eyebrow">
+                <Editable field="recruitBadge" value={recruitBadge} noTransform />
+              </span>
             </Movable>
 
-            <ul className="mt-10 border-t border-line">
-              {benefits.map((bf, i) => (
-                <li key={i} className="grid grid-cols-[2.5rem_1fr] py-4 border-b border-line">
-                  <span className="font-mono text-xs text-muted tabular pt-1">{String(i + 1).padStart(2, "0")}</span>
-                  <div>
-                    <h3 className="text-ink font-medium">{bf.title}</h3>
-                    <p className="text-sm text-muted mt-0.5">{bf.note}</p>
-                  </div>
+            <Movable field="recruitTitleBox" className="block">
+              <h2 className="h2">
+                <Editable field="recruitTitle" value={recruitTitle} noTransform />
+              </h2>
+            </Movable>
+
+            <Movable field="recruitSubtitleBox" className="block">
+              <p className="lead mt-4">
+                <Editable field="recruitSubtitle" value={recruitSubtitle} multiline noTransform />
+              </p>
+            </Movable>
+
+            <Movable field="recruitIncomeBox" className="block mt-8 pt-6 border-t border-[#E7E5E4]">
+              <span className="text-[13px] muted block"><EditText k="recruit:incomeLabel" def="ประมาณการรายได้คนขับร่วม: · จ่ายตรงงวด" overrides={o} /></span>
+              <span className="text-2xl sm:text-3xl font-medium text-[#1C1C1C] tracking-tight mt-1 block">
+                <Editable field="recruitIncomeHighlight" value={recruitIncome} noTransform />
+              </span>
+            </Movable>
+
+            <ul className="mt-8 border-t border-[#E7E5E4]">
+              {[
+                ["recruitBenefit1", benefit1, "มีพันธมิตรจัดส่งพัสดุด่วนระดับชาติ (KEX) และศูนย์กระจายสินค้า DC ประจำ"],
+                ["recruitBenefit2", benefit2, "เงินเข้าบัญชีตามรอบชัดเจน มีระบบเงินสำรองค่าน้ำมันและเงินเบิกฉุกเฉิน"],
+                ["recruitBenefit3", benefit3, "ทีมประสานงานคอยดูแลแก้ไขปัญหาหน้างานและเส้นทางตลอด 24 ชั่วโมง"],
+                ["recruitBenefit4", benefit4, "เงินพิเศษตามระยะทางและคะแนนความตรงต่อเวลา พร้อมสิทธิประโยชน์มากมาย"],
+              ].map(([field, head, sub], i) => (
+                <li key={i} className="py-4 border-b border-[#E7E5E4]">
+                  <h3 className="text-[15px] font-normal text-[#1C1C1C]"><Editable field={field} value={head} noTransform /></h3>
+                  <p className="text-sm muted mt-0.5"><EditText k={`recruit:benefit${i + 1}:sub`} def={sub} overrides={o} /></p>
                 </li>
               ))}
             </ul>
 
-            <Movable field="recruitPosterBox" className="block mt-10">
+            <Movable field="recruitPosterBox" className="block mt-8">
+              <div className="flex items-center justify-between mb-3">
+                <div className="relative h-6 w-36">
+                  <Image src="/images/partner-logo.png" alt="5 August x KEX" fill className="object-contain object-left" />
+                </div>
+                <span className="text-[13px] muted"><EditText k="recruit:posterTag" def="เปิดรับ 4W • 4WJ • 6W" overrides={o} /></span>
+              </div>
               <button
                 type="button"
-                className="group flex w-full items-center gap-4 text-left"
+                className="relative block h-64 sm:h-72 w-full rounded-md overflow-hidden border border-[#E7E5E4] bg-white cursor-zoom-in"
                 onClick={() => {
                   Swal.fire({
                     imageUrl: "/images/kex-partner-poster.jpg",
                     imageAlt: "รายละเอียดรับสมัครรถร่วม 5 August x KEX",
                     width: "800px",
-                    confirmButtonText: "ปิด",
-                    confirmButtonColor: "#C1121F",
+                    showConfirmButton: true,
+                    confirmButtonText: "ปิดหน้าต่าง",
+                    confirmButtonColor: "#D32F2F",
                   });
                 }}
+                title="คลิกเพื่อดูโปสเตอร์และสเปครถขนาดใหญ่"
               >
-                <span className="relative w-20 h-24 shrink-0 bg-white border border-line overflow-hidden">
-                  <Image src="/images/kex-partner-poster.jpg" alt="" fill sizes="80px" className="object-cover object-top" />
-                </span>
-                <span>
-                  <span className="block text-ink font-medium group-hover:text-brand transition-colors">ดูโปสเตอร์และสเปครถที่รับสมัคร</span>
-                  <span className="block text-sm text-muted mt-0.5">5 August × KEX Express · 4W / 4WJ / 6W</span>
-                </span>
+                <Image
+                  src="/images/kex-partner-poster.jpg"
+                  alt="โปสเตอร์รับสมัครรถร่วม KEX Express x 5 August Transport"
+                  fill
+                  className="object-contain object-center"
+                />
               </button>
+              <p className="text-[13px] muted mt-2">คลิกเพื่อดูสเปครถขนาดใหญ่</p>
             </Movable>
 
-            <p className="mt-10 text-sm text-ink-soft">
-              สอบถามฝ่ายบุคคลโดยตรง{" "}
-              <a href={`tel:${phoneRaw}`} className="font-mono text-ink underline underline-offset-4 decoration-line hover:decoration-ink">{phone}</a>
-              {" "}หรือ LINE <span className="font-mono text-ink">{lineId.startsWith("@") ? lineId : `@${lineId}`}</span>
-            </p>
+            <div className="mt-8 text-sm text-[#44403C] leading-relaxed">
+              <span className="block text-[#1C1C1C]"><EditText k="recruit:contactLabel" def="ต้องการสอบถามตำแหน่งงานโดยตรงกับฝ่ายบุคคล:" overrides={o} /></span>
+              โทร:{" "}
+              <a href={`tel:${phoneRaw}`} className="text-link">
+                {phone}
+              </a>{" "}
+              หรือแอด LINE: <span className="text-[#1C1C1C]">@{lineId}</span>
+            </div>
           </div>
 
-          {/* Application form */}
+          {/* Right: application form */}
           <div className="lg:col-span-7">
-            <div className="bg-white border border-line p-6 sm:p-10">
-              <div className="pb-6 mb-8 border-b border-line">
-                <h3 className="text-2xl font-semibold text-ink tracking-tight">ใบสมัครคนขับรถร่วม</h3>
-                <p className="text-sm text-muted mt-2">
-                  กรอกข้อมูลเบื้องต้นให้ครบถ้วน เพื่อให้เจ้าหน้าที่ตรวจสอบและนัดหมายเริ่มงาน
-                </p>
-              </div>
+            <div className="bg-white border border-[#E7E5E4] rounded-md p-6 sm:p-8">
+              <h3 className="text-lg font-medium text-[#1C1C1C]"><EditText k="recruit:formTitle" def="แบบฟอร์มสมัครขับรถร่วม (Driver Application)" overrides={o} /></h3>
+              <p className="text-sm muted mt-1"><EditText k="recruit:formSub" def="กรอกข้อมูลเบื้องต้นให้ครบถ้วน เพื่อให้เจ้าหน้าที่ตรวจสอบและนัดหมายเริ่มงาน" overrides={o} /></p>
 
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
-                {/* Full Name & Phone */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <form onSubmit={handleSubmit(onSubmit)} className="space-y-5 mt-7">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
-                    <label htmlFor="rf-fullName" className="block text-sm text-ink mb-1.5">
-                      ชื่อ - นามสกุลจริง *
-                    </label>
+                    <label className="label">ชื่อ - นามสกุลจริง *</label>
                     <input
                       type="text"
                       placeholder="เช่น สมเกียรติ มั่นคงดี"
-                      id="rf-fullName"
-                    {...register("fullName")}
-                      className={field(!!errors.fullName)}
-                      aria-invalid={!!errors.fullName}
+                      {...register("fullName")}
+                      className={`field ${errors.fullName ? "field-error" : ""}`}
                     />
-                    {errors.fullName && (
-                      <p className="text-xs text-brand mt-1.5" role="alert">{errors.fullName.message}</p>
-                    )}
+                    {errors.fullName && <p className="text-xs text-[#D32F2F] mt-1">{errors.fullName.message}</p>}
                   </div>
-
                   <div>
-                    <label htmlFor="rf-phone" className="block text-sm text-ink mb-1.5">
-                      เบอร์โทรศัพท์ติดต่อ *
-                    </label>
+                    <label className="label">เบอร์โทรศัพท์ติดต่อ *</label>
                     <input
                       type="tel"
                       placeholder="เช่น 0843263546"
-                      id="rf-phone"
-                    {...register("phone")}
-                      className={field(!!errors.phone)}
-                      aria-invalid={!!errors.phone}
+                      {...register("phone")}
+                      className={`field ${errors.phone ? "field-error" : ""}`}
                     />
-                    {errors.phone && (
-                      <p className="text-xs text-brand mt-1.5" role="alert">{errors.phone.message}</p>
-                    )}
+                    {errors.phone && <p className="text-xs text-[#D32F2F] mt-1">{errors.phone.message}</p>}
                   </div>
                 </div>
 
-                {/* LINE ID & Province */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
-                    <label htmlFor="rf-lineId" className="block text-sm text-ink mb-1.5">
-                      LINE ID (สำหรับส่งงาน / แจ้งผล)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="เช่น somkiat_line"
-                      id="rf-lineId"
-                    {...register("lineId")}
-                      className={field(false)}
-                    />
+                    <label className="label">LINE ID (สำหรับส่งงาน / แจ้งผล)</label>
+                    <input type="text" placeholder="เช่น somkiat_line" {...register("lineId")} className="field" />
                   </div>
-
                   <div>
-                    <label htmlFor="rf-province" className="block text-sm text-ink mb-1.5">
-                      จังหวัด / พื้นที่พักอาศัย *
-                    </label>
+                    <label className="label">จังหวัด / พื้นที่พักอาศัย *</label>
                     <input
                       type="text"
                       placeholder="เช่น สมุทรปราการ, บางพลี, ชลบุรี"
-                      id="rf-province"
-                    {...register("province")}
-                      className={field(!!errors.province)}
-                      aria-invalid={!!errors.province}
+                      {...register("province")}
+                      className={`field ${errors.province ? "field-error" : ""}`}
                     />
-                    {errors.province && (
-                      <p className="text-xs text-brand mt-1.5" role="alert">{errors.province.message}</p>
-                    )}
+                    {errors.province && <p className="text-xs text-[#D32F2F] mt-1">{errors.province.message}</p>}
                   </div>
                 </div>
 
-                {/* License Type & Vehicle Type */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
-                    <label htmlFor="rf-licenseType" className="block text-sm text-ink mb-1.5">
-                      ประเภทใบอนุญาตขับขี่ที่มี *
-                    </label>
-                    <select
-                      id="rf-licenseType"
-                    {...register("licenseType")}
-                      className={field(false)}
-                    >
+                    <label className="label">ประเภทใบอนุญาตขับขี่ที่มี *</label>
+                    <select {...register("licenseType")} className="field">
                       {LICENSE_TYPES.map((lt) => (
                         <option key={lt.value} value={lt.value}>
                           {lt.label}
@@ -367,16 +347,9 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
                       ))}
                     </select>
                   </div>
-
                   <div>
-                    <label htmlFor="rf-vehicleType" className="block text-sm text-ink mb-1.5">
-                      ประเภทยานพาหนะที่ต้องการสมัคร *
-                    </label>
-                    <select
-                      id="rf-vehicleType"
-                    {...register("vehicleType")}
-                      className={field(false)}
-                    >
+                    <label className="label">ประเภทยานพาหนะที่ต้องการสมัคร *</label>
+                    <select {...register("vehicleType")} className="field">
                       {VEHICLE_OPTIONS.map((vo) => (
                         <option key={vo.value} value={vo.value}>
                           {vo.label}
@@ -386,54 +359,44 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
                   </div>
                 </div>
 
-                {/* Experience Years */}
                 <div>
-                  <label htmlFor="rf-experienceYears" className="block text-sm text-ink mb-1.5">
-                    จำนวนปีประสบการณ์ขับรถขนส่ง (ปี) *
-                  </label>
+                  <label className="label">จำนวนปีประสบการณ์ขับรถขนส่ง (ปี) *</label>
                   <input
                     type="number"
                     min={0}
                     max={50}
                     placeholder="เช่น 3"
-                    id="rf-experienceYears"
-                  {...register("experienceYears")}
-                    className={field(!!errors.experienceYears)}
-                      aria-invalid={!!errors.experienceYears}
+                    {...register("experienceYears")}
+                    className={`field ${errors.experienceYears ? "field-error" : ""}`}
                   />
                   {errors.experienceYears && (
-                    <p className="text-xs text-brand mt-1.5" role="alert">{errors.experienceYears.message}</p>
+                    <p className="text-xs text-[#D32F2F] mt-1">{errors.experienceYears.message}</p>
                   )}
                 </div>
 
-                {/* Real File Upload */}
                 <div>
-                  <label htmlFor="rf-notes" className="block text-sm text-ink mb-1.5">
-                    แนบรูปถ่ายใบขับขี่ / บัตรประชาชน (ถ้ามี)
-                  </label>
+                  <label className="label">แนบรูปถ่ายใบขับขี่ / บัตรประชาชน (ถ้ามี)</label>
 
                   {isUploadingDocument ? (
-                    <div className="border border-dashed border-line p-5 text-center bg-paper flex flex-col items-center justify-center gap-2">
-                      <Loader2 className="w-6 h-6 text-brand animate-spin" />
-                      <span className="text-sm text-ink">กำลังอัปโหลดรูปภาพ... กรุณารอสักครู่</span>
+                    <div className="border border-dashed border-[#D6D3D1] rounded-md p-5 flex items-center justify-center gap-2 text-sm text-[#44403C]">
+                      <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
+                      <span>กำลังอัปโหลดรูปภาพ... กรุณารอสักครู่</span>
                     </div>
                   ) : uploadedDocumentUrl ? (
-                    <div className="border border-line p-3.5 bg-paper flex items-center justify-between gap-3">
+                    <div className="border border-[#D6D3D1] rounded-md p-3 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 overflow-hidden">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={uploadedDocumentUrl}
                           alt="เอกสารที่แนบ"
-                          className="w-12 h-12 object-cover border border-line bg-white shrink-0"
+                          className="w-12 h-12 object-cover rounded border border-[#E7E5E4] shrink-0"
                         />
                         <div className="truncate">
-                          <div className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <div className="text-sm text-[#1C1C1C] flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" strokeWidth={1.5} />
                             <span>อัปโหลดรูปภาพเรียบร้อย</span>
                           </div>
-                          <p className="text-[11px] text-slate-600 truncate mt-0.5">
-                            {mockFileName || "รูปถ่ายเอกสารประจำตัว"}
-                          </p>
+                          <p className="text-xs muted truncate mt-0.5">{mockFileName || "รูปถ่ายเอกสารประจำตัว"}</p>
                         </div>
                       </div>
                       <button
@@ -443,60 +406,51 @@ export default function DriverRecruitmentForm({ content }: { content?: Partial<S
                           setMockFileName(null);
                           setValue("documentUrl", "");
                         }}
-                        className="h-10 px-3 text-xs text-ink hover:bg-ink hover:text-paper transition-colors flex items-center gap-1.5 shrink-0 border border-ink"
+                        className="text-sm text-link shrink-0"
                         title="ลบรูปและเลือกใหม่"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>เปลี่ยนรูป</span>
+                        เปลี่ยนรูป
                       </button>
                     </div>
                   ) : (
-                    <div className="relative border border-dashed border-line hover:border-ink p-6 text-center cursor-pointer bg-paper transition-colors">
+                    <div className="relative border border-dashed border-[#D6D3D1] hover:border-[#1C1C1C] rounded-md p-5 text-center cursor-pointer transition-colors">
                       <input
                         type="file"
                         accept="image/*"
                         onChange={handleRealFileUpload}
                         className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
                       />
-                      <div className="flex flex-col items-center justify-center gap-1 text-xs text-slate-500">
-                        <Upload className="w-5 h-5 text-muted" aria-hidden />
-                        <span className="text-ink">คลิกเพื่อแนบรูปถ่ายใบขับขี่หรือบัตรประชาชน</span>
-                        <span className="text-[11px] text-slate-500">รองรับไฟล์ภาพ JPG, PNG, WEBP (ภาพจะถูกส่งเข้าหน้าผู้ดูแลระบบทันที)</span>
+                      <div className="flex flex-col items-center gap-1">
+                        <Upload className="w-5 h-5 text-[#A8A29E]" strokeWidth={1.5} />
+                        <span className="text-sm text-[#1C1C1C]">คลิกเพื่อแนบรูปถ่ายใบขับขี่หรือบัตรประชาชน</span>
+                        <span className="text-xs muted">รองรับไฟล์ภาพ JPG, PNG, WEBP (ภาพจะถูกส่งเข้าหน้าผู้ดูแลระบบทันที)</span>
                       </div>
                     </div>
                   )}
                 </div>
 
-                {/* Additional Notes */}
                 <div>
-                  <label className="block text-sm text-ink mb-1.5">
-                    ข้อมูลเพิ่มเติม / หมายเหตุ (เช่น มีผู้ช่วยยกสินค้า, ประสบการณ์งาน DC):
-                  </label>
+                  <label className="label">ข้อมูลเพิ่มเติม / หมายเหตุ (เช่น มีผู้ช่วยยกสินค้า, ประสบการณ์งาน DC):</label>
                   <textarea
-                    rows={2}
+                    rows={3}
                     placeholder="ระบุข้อมูลที่ต้องการแจ้งให้ฝ่ายบุคคลทราบเพิ่มเติม..."
-                    id="rf-notes"
-                  {...register("notes")}
-                    className={`${field(false)} h-auto py-2.5`}
+                    {...register("notes")}
+                    className="field"
                   />
                 </div>
 
-                {/* Submit Button */}
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full h-14 bg-brand hover:bg-brand-deep text-white font-medium text-base transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="btn btn-primary w-full py-3 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isSubmitting ? (
                     <>
-                      <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
                       <span>กำลังส่งข้อมูลใบสมัคร...</span>
                     </>
                   ) : (
-                    <>
-                      <Send className="w-4 h-4" />
-                      <span>ส่งใบสมัคร</span>
-                    </>
+                    <span>ส่งใบสมัครเข้าร่วมงานทันที</span>
                   )}
                 </button>
               </form>

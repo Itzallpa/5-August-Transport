@@ -2,7 +2,7 @@
 
 import Swal from "sweetalert2";
 
-import { useState, useEffect, useEffectEvent, useTransition } from "react";
+import { useState, useEffect, useTransition, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -88,6 +88,7 @@ import { COMPANY_INFO } from "@/lib/constants";
 import SiteContentCMS from "@/components/admin/SiteContentCMS";
 import SiteLayoutBuilder from "@/components/admin/SiteLayoutBuilder";
 import VisualSiteEditor from "@/components/admin/VisualSiteEditor";
+import DriverOpsPanel from "@/components/admin/DriverOpsPanel";
 
 type Application = {
   id: string;
@@ -248,7 +249,7 @@ function AdminPortalContent() {
 
   // Active Tab: 'applications' | 'fleet' | 'rejected' | 'banned' | 'overview' | 'partners' | 'milestones' | 'siteContent' | 'users'
   const [activeTab, setActiveTab] = useState<
-    "applications" | "fleet" | "rejected" | "banned" | "overview" | "partners" | "milestones" | "siteContent" | "users"
+    "applications" | "fleet" | "rejected" | "banned" | "overview" | "partners" | "milestones" | "siteContent" | "users" | "driverOps"
   >("applications");
   const [cmsMode, setCmsMode] = useState<"visual" | "forms" | "layout">("visual");
 
@@ -411,14 +412,11 @@ function AdminPortalContent() {
           localStorage.setItem("admin_username", res.user.username);
           localStorage.setItem("admin_role", res.user.role || "ADMIN");
         } else {
-          const isLocalAuth = localStorage.getItem("admin_auth") === "true";
-          const savedUser = localStorage.getItem("admin_username");
-          const savedRole = localStorage.getItem("admin_role");
-          if (isLocalAuth) {
-            setIsAuthenticated(true);
-            if (savedUser) setCurrentAdminUser(savedUser);
-            if (savedRole) setCurrentAdminRole(savedRole || "ADMIN");
-          }
+          // Only the server session decides who is logged in. A browser flag is never trusted.
+          setIsAuthenticated(false);
+          localStorage.removeItem("admin_auth");
+          localStorage.removeItem("admin_username");
+          localStorage.removeItem("admin_role");
         }
       } catch (e) {
         console.warn("Auth check error:", e);
@@ -500,16 +498,10 @@ function AdminPortalContent() {
   const rejectedApps = applications.filter((a) => a.status === "REJECTED");
   const bannedApps = applications.filter((a) => a.status === "BANNED");
 
-  // Effect Event: always calls the latest refreshData without re-running on every render
-  const onFiltersChanged = useEffectEvent(() => {
-    refreshData();
-  });
-
   useEffect(() => {
-    if (!isAuthenticated) return;
-    // Deferred so state updates happen in a callback (and rapid filter changes collapse into one fetch)
-    const t = setTimeout(onFiltersChanged, 0);
-    return () => clearTimeout(t);
+    if (isAuthenticated) {
+      refreshData();
+    }
   }, [isAuthenticated, partnerFilter]);
 
   const showToast = (msg: string) => {
@@ -600,8 +592,8 @@ function AdminPortalContent() {
       setChangePasswordError("กรุณากรอกรหัสผ่านใหม่");
       return;
     }
-    if (newPasswordInput.length < 4) {
-      setChangePasswordError("รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 4 ตัวอักษร");
+    if (newPasswordInput.length < 8) {
+      setChangePasswordError("รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 8 ตัวอักษร");
       return;
     }
     if (newPasswordInput !== confirmPasswordInput) {
@@ -934,10 +926,20 @@ function AdminPortalContent() {
     }));
   };
 
+  // Always save the newest content, even when called from a handler created before the last edit.
+  const siteContentRef = useRef(siteContent);
+  siteContentRef.current = siteContent;
+
   const handleSaveSiteContent = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    // Commit any text still being typed in the visual editor (its onBlur writes the edit),
+    // then save on the next tick so that state update is included.
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    await new Promise((r) => setTimeout(r, 0));
     startTransition(async () => {
-      const res = await updateSiteContent(siteContent);
+      const res = await updateSiteContent(siteContentRef.current);
       if (res.success) {
         Swal.fire({
           icon: "success",
@@ -977,11 +979,11 @@ function AdminPortalContent() {
       return;
     }
 
-    if (newUserPassword.length < 6) {
+    if (newUserPassword.length < 8) {
       Swal.fire({
         icon: "warning",
         title: "รหัสผ่านสั้นเกินไป",
-        text: "รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร เพื่อความปลอดภัย",
+        text: "รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร เพื่อความปลอดภัย",
         confirmButtonColor: "#D32F2F",
       });
       return;
@@ -1064,8 +1066,8 @@ function AdminPortalContent() {
       setResetOtherError("กรุณากรอกรหัสผ่านใหม่");
       return;
     }
-    if (resetOtherPasswordInput.length < 4) {
-      setResetOtherError("รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 4 ตัวอักษร");
+    if (resetOtherPasswordInput.length < 8) {
+      setResetOtherError("รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 8 ตัวอักษร");
       return;
     }
     if (resetOtherPasswordInput !== resetOtherConfirmInput) {
@@ -1110,28 +1112,28 @@ function AdminPortalContent() {
     switch (status) {
       case "ASSIGNED":
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-800 border border-blue-300 shadow-sm">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-800 border border-blue-300">
             <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
             <span>มอบหมายแล้ว: {partnerName || "KEX"}</span>
           </span>
         );
       case "APPROVED":
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-sm">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-300">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
             <span>ผ่านการอนุมัติ (พร้อมรับงาน)</span>
           </span>
         );
       case "REJECTED":
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-800 border border-rose-300 shadow-sm">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-rose-50 text-rose-800 border border-rose-300">
             <XCircle className="w-3.5 h-3.5 text-rose-600" />
             <span>ไม่อนุมัติ / สละสิทธิ์</span>
           </span>
         );
       case "BANNED":
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-purple-50 text-purple-900 border border-purple-300 shadow-sm">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-purple-50 text-purple-900 border border-purple-300">
             <ShieldAlert className="w-3.5 h-3.5 text-purple-600" />
             <span>บัญชีดำ / แบน (Banned)</span>
           </span>
@@ -1139,7 +1141,7 @@ function AdminPortalContent() {
       case "PENDING":
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-300 shadow-sm">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-900 border border-amber-300">
             <Clock className="w-3.5 h-3.5 text-amber-600" />
             <span>รอตรวจสอบ (Pending)</span>
           </span>
@@ -1150,8 +1152,8 @@ function AdminPortalContent() {
   // If Still Checking Auth -> Show Clean Minimal Loading
   if (authChecking) {
     return (
-      <div className="min-h-screen bg-slate-100 flex flex-col items-center justify-center p-4">
-        <div className="relative h-16 w-36 animate-pulse">
+      <div className="min-h-screen bg-[#FAFAF9] font-normal flex flex-col items-center justify-center p-4">
+        <div className="relative h-16 w-36">
           <Image
             src="/images/logo.png"
             alt="5 August Transport"
@@ -1160,7 +1162,7 @@ function AdminPortalContent() {
             className="object-contain"
           />
         </div>
-        <div className="mt-4 text-xs text-slate-400 font-medium flex items-center gap-2">
+        <div className="mt-4 text-xs text-stone-400 font-medium flex items-center gap-2">
           <RefreshCw className="w-3.5 h-3.5 animate-spin text-red-500" />
           <span>กำลังตรวจสอบสถานะการเข้าสู่ระบบ...</span>
         </div>
@@ -1171,8 +1173,8 @@ function AdminPortalContent() {
   // If Not Authenticated -> Show Dedicated Admin Login Portal (Bootstrap Clean Corporate Style)
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full p-8 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-6 text-slate-800">
+      <div className="min-h-screen bg-[#FAFAF9] font-normal flex items-center justify-center p-4">
+        <div className="max-w-md w-full p-8 rounded-md bg-white border border-stone-200 space-y-6 text-stone-800">
           <div className="text-center space-y-3">
             <div className="flex justify-center">
               <div className="relative h-20 w-48 shrink-0">
@@ -1186,13 +1188,13 @@ function AdminPortalContent() {
               </div>
             </div>
             <div>
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-red-50 text-[#D32F2F] border border-red-200 text-xs font-bold uppercase tracking-wider mb-1">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-red-50 text-[#D32F2F] border border-red-200 text-xs font-medium mb-1">
                 Admin Portal
               </span>
-              <h1 className="text-2xl font-bold text-slate-900">
+              <h1 className="text-2xl font-medium text-stone-900">
                 เข้าสู่ระบบผู้ดูแลระบบ
               </h1>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-stone-500 mt-0.5">
                 {COMPANY_INFO.nameTh}
               </p>
             </div>
@@ -1201,7 +1203,7 @@ function AdminPortalContent() {
           <form onSubmit={handleLogin} className="space-y-4">
             {/* Username Input */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-stone-700 mb-1">
                 ชื่อผู้ใช้ (Username)
               </label>
               <input
@@ -1210,13 +1212,13 @@ function AdminPortalContent() {
                 onChange={(e) => setUsernameInput(e.target.value)}
                 placeholder="เช่น admin"
                 autoComplete="username"
-                className="w-full px-3.5 py-2.5 rounded-md border border-slate-300 text-slate-900 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:border-[#D32F2F] focus:ring-1 focus:ring-[#D32F2F]"
+                className="w-full px-3.5 py-2.5 rounded-md border border-stone-300 text-stone-900 text-sm bg-stone-50 focus:bg-white focus:outline-none focus:border-[#D32F2F] focus:ring-1 focus:ring-[#D32F2F]"
               />
             </div>
 
             {/* Password Input with Show/Hide Toggle */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-stone-700 mb-1">
                 รหัสผ่าน (Password)
               </label>
               <div className="relative">
@@ -1226,12 +1228,12 @@ function AdminPortalContent() {
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="กรอกรหัสผ่าน"
                   autoComplete="current-password"
-                  className="w-full px-3.5 py-2.5 pr-10 rounded-md border border-slate-300 text-slate-900 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:border-[#D32F2F] focus:ring-1 focus:ring-[#D32F2F]"
+                  className="w-full px-3.5 py-2.5 pr-10 rounded-md border border-stone-300 text-stone-900 text-sm bg-stone-50 focus:bg-white focus:outline-none focus:border-[#D32F2F] focus:ring-1 focus:ring-[#D32F2F]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1"
                   tabIndex={-1}
                 >
                   {showPassword ? (
@@ -1255,31 +1257,18 @@ function AdminPortalContent() {
             <button
               type="submit"
               disabled={isPending}
-              className="w-full py-2.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              className="w-full py-2.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-medium text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Lock className="w-4 h-4" />
               <span>{isPending ? "กำลังตรวจสอบ..." : "เข้าสู่ระบบหลังบ้าน"}</span>
             </button>
 
-            {/* Notice & Hint */}
-            <div className="p-3 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
-              <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                <KeyRound className="w-3.5 h-3.5 text-amber-600" />
-                <span>ข้อมูลเริ่มต้นของระบบ:</span>
-              </div>
-              <p>
-                ชื่อผู้ใช้: <strong className="text-slate-900">admin</strong> / รหัสผ่าน: <strong className="text-slate-900">admin123</strong>
-              </p>
-              <p className="text-[11px] text-slate-500">
-                * ผู้ใช้งานสามารถเปลี่ยนรหัสผ่านของตนเองได้เมื่อเข้าสู่ระบบแล้ว
-              </p>
-            </div>
           </form>
 
           <div className="text-center">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs text-stone-500 hover:text-stone-800 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>ไปยังหน้าเว็บไซต์ทั่วไป</span>
@@ -1291,21 +1280,21 @@ function AdminPortalContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F1F5F9] text-slate-800 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#FAFAF9] text-stone-800 flex flex-col font-sans font-normal">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 p-4 rounded-2xl bg-emerald-600 text-white shadow-2xl flex items-center gap-2 text-sm font-semibold animate-in slide-in-from-top-3">
+        <div className="fixed top-5 right-5 z-50 p-4 rounded-md bg-emerald-600 text-white flex items-center gap-2 text-sm font-normal">
           <CheckCircle2 className="w-5 h-5 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
 
       {/* Admin Header */}
-      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 sm:px-8 py-3 shadow-sm text-slate-800">
+      <header className="sticky top-0 z-40 bg-white border-b border-stone-200 px-4 sm:px-8 py-3 text-stone-800">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Link href="/" className="flex items-center gap-3 group">
-              <div className="relative h-12 w-28 shrink-0 transition-transform group-hover:scale-105">
+              <div className="relative h-12 w-28 shrink-0 transition-transform">
                 <Image
                   src="/images/logo.png"
                   alt="5 August Admin"
@@ -1314,30 +1303,30 @@ function AdminPortalContent() {
                   className="object-contain object-left"
                 />
               </div>
-              <div className="border-l border-slate-200 pl-3">
-                <span className="text-sm font-black uppercase tracking-wider block text-slate-900 leading-tight">
+              <div className="border-l border-stone-200 pl-3">
+                <span className="text-sm font-medium block text-stone-900 leading-tight">
                   Admin Portal
                 </span>
-                <span className="text-[10px] text-slate-500 block">
+                <span className="text-[10px] text-stone-500 block">
                   Logistics & Fleet Management
                 </span>
               </div>
             </Link>
 
-            <span className="hidden sm:inline-block w-px h-5 bg-slate-200" />
+            <span className="hidden sm:inline-block w-px h-5 bg-stone-200" />
 
-            <div className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <div className="hidden sm:flex items-center gap-1.5 text-xs font-normal text-stone-600">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>ระบบออนไลน์ (SQLite Database)</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
             {/* Logged in User Badge */}
-            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-100 border border-slate-200 text-xs">
+            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-stone-100 border border-stone-200 text-xs">
               <User className="w-3.5 h-3.5 text-red-500" />
-              <span className="text-slate-800 font-bold">{currentAdminUser}</span>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-[#D32F2F]">
+              <span className="text-stone-800 font-medium">{currentAdminUser}</span>
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-100 text-[#D32F2F]">
                 {currentAdminRole}
               </span>
             </div>
@@ -1352,7 +1341,7 @@ function AdminPortalContent() {
                 setConfirmPasswordInput("");
                 setIsChangePasswordModalOpen(true);
               }}
-              className="px-3 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors border border-slate-300"
+              className="px-3 py-1.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-normal flex items-center gap-1.5 transition-colors border border-stone-300"
               title="เปลี่ยนรหัสผ่านผู้ดูแลระบบ"
             >
               <KeyRound className="w-3.5 h-3.5 text-amber-400" />
@@ -1362,7 +1351,7 @@ function AdminPortalContent() {
             <button
               onClick={refreshData}
               disabled={isLoading}
-              className="p-2 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs flex items-center gap-1.5 transition-colors border border-slate-300"
+              className="p-2 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs flex items-center gap-1.5 transition-colors border border-stone-300"
               title="รีเฟรชข้อมูล"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
@@ -1371,7 +1360,7 @@ function AdminPortalContent() {
 
             <Link
               href="/"
-              className="px-3 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition-colors hidden sm:flex items-center gap-1 border border-slate-300"
+              className="px-3 py-1.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium transition-colors hidden sm:flex items-center gap-1 border border-stone-300"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>หน้าเว็บไซต์</span>
@@ -1379,7 +1368,7 @@ function AdminPortalContent() {
 
             <button
               onClick={handleLogout}
-              className="p-2 sm:px-3 sm:py-1.5 rounded-md bg-red-50 hover:bg-red-100 text-[#D32F2F] text-xs font-semibold flex items-center gap-1.5 transition-colors border border-red-200"
+              className="p-2 sm:px-3 sm:py-1.5 rounded-md bg-red-50 hover:bg-red-100 text-[#D32F2F] text-xs font-normal flex items-center gap-1.5 transition-colors border border-red-200"
               title="ออกจากระบบ"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -1390,16 +1379,16 @@ function AdminPortalContent() {
       </header>
 
       {/* Main Admin Workspace */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <main className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 ${activeTab === "siteContent" ? "max-w-[1920px]" : "max-w-7xl"}`}>
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-          <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
+          <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-md border border-stone-200">
             <button
               onClick={() => setActiveTab("applications")}
-              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
+              className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 ${
                 activeTab === "applications"
-                  ? "bg-[#D32F2F] text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                  ? "bg-[#D32F2F] text-white "
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-50"
               }`}
             >
               <Clock className="w-4 h-4" />
@@ -1408,10 +1397,10 @@ function AdminPortalContent() {
 
             <button
               onClick={() => setActiveTab("fleet")}
-              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
+              className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 ${
                 activeTab === "fleet"
-                  ? "bg-emerald-600 text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                  ? "bg-emerald-600 text-white "
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-50"
               }`}
             >
               <Truck className="w-4 h-4" />
@@ -1420,10 +1409,10 @@ function AdminPortalContent() {
 
             <button
               onClick={() => setActiveTab("rejected")}
-              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
+              className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 ${
                 activeTab === "rejected"
-                  ? "bg-rose-700 text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                  ? "bg-rose-700 text-white "
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-50"
               }`}
             >
               <XCircle className="w-4 h-4" />
@@ -1432,10 +1421,10 @@ function AdminPortalContent() {
 
             <button
               onClick={() => setActiveTab("banned")}
-              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
+              className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 ${
                 activeTab === "banned"
-                  ? "bg-purple-700 text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                  ? "bg-purple-700 text-white "
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-50"
               }`}
             >
               <ShieldAlert className="w-4 h-4" />
@@ -1444,10 +1433,10 @@ function AdminPortalContent() {
 
             <button
               onClick={() => setActiveTab("overview")}
-              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+              className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all ${
                 activeTab === "overview"
-                  ? "bg-[#D32F2F] text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                  ? "bg-[#D32F2F] text-white "
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-50"
               }`}
             >
               ภาพรวมสถิติ
@@ -1455,10 +1444,10 @@ function AdminPortalContent() {
 
             <button
               onClick={() => setActiveTab("partners")}
-              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+              className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all ${
                 activeTab === "partners"
-                  ? "bg-[#D32F2F] text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                  ? "bg-[#D32F2F] text-white "
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-50"
               }`}
             >
               คู่ค้าพันธมิตร ({partners.length})
@@ -1466,10 +1455,10 @@ function AdminPortalContent() {
 
             <button
               onClick={() => setActiveTab("milestones")}
-              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+              className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all ${
                 activeTab === "milestones"
-                  ? "bg-[#D32F2F] text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                  ? "bg-[#D32F2F] text-white "
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-50"
               }`}
             >
               ก้าวสำคัญ ({milestones.length})
@@ -1477,10 +1466,10 @@ function AdminPortalContent() {
 
             <button
               onClick={() => setActiveTab("siteContent")}
-              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
+              className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 ${
                 activeTab === "siteContent"
-                  ? "bg-[#D32F2F] text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                  ? "bg-[#D32F2F] text-white "
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-50"
               }`}
             >
               <Globe className="w-3.5 h-3.5" />
@@ -1489,21 +1478,33 @@ function AdminPortalContent() {
 
             <button
               onClick={() => setActiveTab("users")}
-              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
+              className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 ${
                 activeTab === "users"
-                  ? "bg-[#D32F2F] text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+                  ? "bg-[#D32F2F] text-white "
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-50"
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
               <span>จัดการผู้ใช้งาน ({adminUsers.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab("driverOps")}
+              className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 ${
+                activeTab === "driverOps"
+                  ? "bg-[#D32F2F] text-white "
+                  : "text-stone-700 hover:text-stone-900 hover:bg-stone-50"
+              }`}
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>งานคนขับ / GPS</span>
             </button>
           </div>
 
           {activeTab === "partners" && (
             <button
               onClick={() => setIsNewPartnerModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs sm:text-sm transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>เพิ่มพันธมิตรใหม่</span>
@@ -1513,7 +1514,7 @@ function AdminPortalContent() {
           {activeTab === "milestones" && (
             <button
               onClick={handleOpenCreateMilestone}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#D32F2F] hover:bg-red-700 text-white font-bold text-xs sm:text-sm shadow-md transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#D32F2F] hover:bg-red-700 text-white font-medium text-xs sm:text-sm transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>เพิ่มก้าวสำคัญใหม่</span>
@@ -1524,7 +1525,7 @@ function AdminPortalContent() {
             <button
               onClick={() => handleSaveSiteContent()}
               disabled={isPending}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-black/20 transition-all disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs sm:text-sm transition-all disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               <span>{isPending ? "กำลังบันทึก..." : "บันทึกข้อมูลหน้าแรก"}</span>
@@ -1539,7 +1540,7 @@ function AdminPortalContent() {
                 setNewUserRole("ADMIN");
                 setIsNewUserModalOpen(true);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D32F2F] hover:bg-red-700 text-white font-bold text-xs sm:text-sm shadow-md transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-[#D32F2F] hover:bg-red-700 text-white font-medium text-xs sm:text-sm transition-colors"
             >
               <UserPlus className="w-4 h-4" />
               <span>+ เพิ่มผู้ใช้งานใหม่</span>
@@ -1552,61 +1553,61 @@ function AdminPortalContent() {
           {/* Card 1: Pending Reviews */}
           <div
             onClick={() => setActiveTab("applications")}
-            className="p-5 sm:p-6 rounded-xl bg-white border-l-4 border-l-amber-500 border border-slate-200 shadow-sm text-slate-800 space-y-2 cursor-pointer hover:border-amber-400 hover:shadow-md transition-all group"
+            className="p-5 sm:p-6 rounded-md bg-white border border-stone-200 text-stone-800 space-y-2 cursor-pointer hover:border-stone-400 transition-all group"
           >
-            <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs sm:text-sm font-bold group-hover:text-amber-800 transition-colors">รอตรวจสอบ (Pending)</span>
-              <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+            <div className="flex items-center justify-between text-stone-500">
+              <span className="text-xs sm:text-sm text-stone-600 flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" />รอตรวจสอบ (Pending)</span>
+              <div className="text-stone-400">
                 <Clock className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-2xl sm:text-4xl font-black text-amber-600">{pendingApps.length}</div>
-            <span className="text-[11px] text-amber-800 font-semibold block">ใบสมัครใหม่รอตรวจเอกสาร</span>
+            <div className="text-2xl sm:text-4xl font-medium text-stone-900 tabular-nums">{pendingApps.length}</div>
+            <span className="text-xs text-stone-500 block">ใบสมัครใหม่รอตรวจเอกสาร</span>
           </div>
 
           {/* Card 2: Fleet (Approved + Assigned) */}
           <div
             onClick={() => setActiveTab("fleet")}
-            className="p-5 sm:p-6 rounded-xl bg-white border-l-4 border-l-emerald-500 border border-slate-200 shadow-sm text-slate-800 space-y-2 cursor-pointer hover:border-emerald-400 hover:shadow-md transition-all group"
+            className="p-5 sm:p-6 rounded-md bg-white border border-stone-200 text-stone-800 space-y-2 cursor-pointer hover:border-stone-400 transition-all group"
           >
-            <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs sm:text-sm font-bold group-hover:text-emerald-800 transition-colors">กองรถคนขับ (Fleet)</span>
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+            <div className="flex items-center justify-between text-stone-500">
+              <span className="text-xs sm:text-sm text-stone-600 flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />กองรถคนขับ (Fleet)</span>
+              <div className="text-stone-400">
                 <Truck className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-2xl sm:text-4xl font-black text-emerald-600">{fleetApps.length}</div>
-            <span className="text-[11px] text-emerald-800 font-semibold block">คนขับผ่านการอนุมัติพร้อมวิ่งงาน</span>
+            <div className="text-2xl sm:text-4xl font-medium text-stone-900 tabular-nums">{fleetApps.length}</div>
+            <span className="text-xs text-stone-500 block">คนขับผ่านการอนุมัติพร้อมวิ่งงาน</span>
           </div>
 
           {/* Card 3: Rejected */}
           <div
             onClick={() => setActiveTab("rejected")}
-            className="p-5 sm:p-6 rounded-xl bg-white border-l-4 border-l-rose-500 border border-slate-200 shadow-sm text-slate-800 space-y-2 cursor-pointer hover:border-rose-400 hover:shadow-md transition-all group"
+            className="p-5 sm:p-6 rounded-md bg-white border border-stone-200 text-stone-800 space-y-2 cursor-pointer hover:border-stone-400 transition-all group"
           >
-            <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs sm:text-sm font-bold group-hover:text-rose-800 transition-colors">ไม่ผ่านอนุมัติ (Rejected)</span>
-              <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center">
+            <div className="flex items-center justify-between text-stone-500">
+              <span className="text-xs sm:text-sm text-stone-600 flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-rose-500" />ไม่ผ่านอนุมัติ (Rejected)</span>
+              <div className="text-stone-400">
                 <XCircle className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-2xl sm:text-4xl font-black text-rose-600">{rejectedApps.length}</div>
-            <span className="text-[11px] text-rose-800 font-semibold block">ใบสมัครไม่ผ่านเกณฑ์ / สละสิทธิ์</span>
+            <div className="text-2xl sm:text-4xl font-medium text-stone-900 tabular-nums">{rejectedApps.length}</div>
+            <span className="text-xs text-stone-500 block">ใบสมัครไม่ผ่านเกณฑ์ / สละสิทธิ์</span>
           </div>
 
           {/* Card 4: Banned & Blacklist */}
           <div
             onClick={() => setActiveTab("banned")}
-            className="p-5 sm:p-6 rounded-xl bg-white border-l-4 border-l-purple-500 border border-slate-200 shadow-sm text-slate-800 space-y-2 cursor-pointer hover:border-purple-400 hover:shadow-md transition-all group"
+            className="p-5 sm:p-6 rounded-md bg-white border border-stone-200 text-stone-800 space-y-2 cursor-pointer hover:border-stone-400 transition-all group"
           >
-            <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs sm:text-sm font-bold group-hover:text-purple-900 transition-colors">บัญชีดำ (Blacklist)</span>
-              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center">
+            <div className="flex items-center justify-between text-stone-500">
+              <span className="text-xs sm:text-sm text-stone-600 flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-purple-500" />บัญชีดำ (Blacklist)</span>
+              <div className="text-stone-400">
                 <ShieldAlert className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-2xl sm:text-4xl font-black text-purple-700">{bannedApps.length}</div>
-            <span className="text-[11px] text-purple-800 font-semibold block">ระบบตรวจสอบตลอด 24 ชม.</span>
+            <div className="text-2xl sm:text-4xl font-medium text-stone-900 tabular-nums">{bannedApps.length}</div>
+            <span className="text-xs text-stone-500 block">ระบบตรวจสอบตลอด 24 ชม.</span>
           </div>
         </div>
 
@@ -1615,8 +1616,8 @@ function AdminPortalContent() {
           <div className="space-y-8 animate-in fade-in duration-300">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
               {/* Status Distribution */}
-              <div className="lg:col-span-6 p-6 sm:p-8 rounded-2xl bg-white border border-slate-200 shadow-sm text-slate-800 space-y-6">
-                <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+              <div className="lg:col-span-6 p-6 sm:p-8 rounded-md bg-white border border-stone-200 text-stone-800 space-y-6">
+                <h3 className="text-lg font-medium text-stone-900 flex items-center gap-2">
                   <Shield className="w-5 h-5 text-[#D32F2F]" />
                   <span>การกระจายสถานะใบสมัคร (Application Status Breakdown)</span>
                 </h3>
@@ -1624,10 +1625,10 @@ function AdminPortalContent() {
                 <div className="space-y-4">
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-xs sm:text-sm">
-                      <span className="text-amber-800 font-bold">รอตรวจสอบ (Pending)</span>
-                      <span className="text-slate-900 font-bold font-mono">{metrics.pending} คน ({metrics.total > 0 ? Math.round((metrics.pending / metrics.total) * 100) : 0}%)</span>
+                      <span className="text-amber-800 font-medium">รอตรวจสอบ (Pending)</span>
+                      <span className="text-stone-900 font-medium font-mono">{metrics.pending} คน ({metrics.total > 0 ? Math.round((metrics.pending / metrics.total) * 100) : 0}%)</span>
                     </div>
-                    <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+                    <div className="w-full h-3 rounded-full bg-stone-100 overflow-hidden border border-stone-200">
                       <div
                         className="h-full bg-amber-500 rounded-full"
                         style={{ width: `${metrics.total > 0 ? (metrics.pending / metrics.total) * 100 : 0}%` }}
@@ -1637,10 +1638,10 @@ function AdminPortalContent() {
 
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-xs sm:text-sm">
-                      <span className="text-emerald-800 font-bold">อนุมัติแล้ว (Approved)</span>
-                      <span className="text-slate-900 font-bold font-mono">{metrics.approved} คน ({metrics.total > 0 ? Math.round((metrics.approved / metrics.total) * 100) : 0}%)</span>
+                      <span className="text-emerald-800 font-medium">อนุมัติแล้ว (Approved)</span>
+                      <span className="text-stone-900 font-medium font-mono">{metrics.approved} คน ({metrics.total > 0 ? Math.round((metrics.approved / metrics.total) * 100) : 0}%)</span>
                     </div>
-                    <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+                    <div className="w-full h-3 rounded-full bg-stone-100 overflow-hidden border border-stone-200">
                       <div
                         className="h-full bg-emerald-500 rounded-full"
                         style={{ width: `${metrics.total > 0 ? (metrics.approved / metrics.total) * 100 : 0}%` }}
@@ -1650,10 +1651,10 @@ function AdminPortalContent() {
 
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-xs sm:text-sm">
-                      <span className="text-blue-800 font-bold">มอบหมายให้คู่ค้าแล้ว (Assigned to Partners)</span>
-                      <span className="text-slate-900 font-bold font-mono">{metrics.assignedTotal} คน ({metrics.total > 0 ? Math.round((metrics.assignedTotal / metrics.total) * 100) : 0}%)</span>
+                      <span className="text-blue-800 font-medium">มอบหมายให้คู่ค้าแล้ว (Assigned to Partners)</span>
+                      <span className="text-stone-900 font-medium font-mono">{metrics.assignedTotal} คน ({metrics.total > 0 ? Math.round((metrics.assignedTotal / metrics.total) * 100) : 0}%)</span>
                     </div>
-                    <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+                    <div className="w-full h-3 rounded-full bg-stone-100 overflow-hidden border border-stone-200">
                       <div
                         className="h-full bg-blue-500 rounded-full"
                         style={{ width: `${metrics.total > 0 ? (metrics.assignedTotal / metrics.total) * 100 : 0}%` }}
@@ -1663,10 +1664,10 @@ function AdminPortalContent() {
 
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-xs sm:text-sm">
-                      <span className="text-rose-800 font-bold">ไม่อนุมัติ / สละสิทธิ์ (Rejected)</span>
-                      <span className="text-slate-900 font-bold font-mono">{metrics.rejected} คน ({metrics.total > 0 ? Math.round((metrics.rejected / metrics.total) * 100) : 0}%)</span>
+                      <span className="text-rose-800 font-medium">ไม่อนุมัติ / สละสิทธิ์ (Rejected)</span>
+                      <span className="text-stone-900 font-medium font-mono">{metrics.rejected} คน ({metrics.total > 0 ? Math.round((metrics.rejected / metrics.total) * 100) : 0}%)</span>
                     </div>
-                    <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+                    <div className="w-full h-3 rounded-full bg-stone-100 overflow-hidden border border-stone-200">
                       <div
                         className="h-full bg-rose-500 rounded-full"
                         style={{ width: `${metrics.total > 0 ? (metrics.rejected / metrics.total) * 100 : 0}%` }}
@@ -1677,8 +1678,8 @@ function AdminPortalContent() {
               </div>
 
               {/* Partner Distribution */}
-              <div className="lg:col-span-6 p-6 sm:p-8 rounded-2xl bg-white border border-slate-200 shadow-sm text-slate-800 space-y-6">
-                <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+              <div className="lg:col-span-6 p-6 sm:p-8 rounded-md bg-white border border-stone-200 text-stone-800 space-y-6">
+                <h3 className="text-lg font-medium text-stone-900 flex items-center gap-2">
                   <Building2 className="w-5 h-5 text-blue-600" />
                   <span>สถิติคนขับตามคู่ค้าพันธมิตร (Partner Allotment)</span>
                 </h3>
@@ -1687,27 +1688,27 @@ function AdminPortalContent() {
                   {partners.map((partner) => (
                     <div
                       key={partner.id}
-                      className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between"
+                      className="p-4 rounded-md bg-stone-50 border border-stone-200 flex items-center justify-between"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-extrabold text-slate-900 text-base">{partner.name}</span>
+                          <span className="font-medium text-stone-900 text-base">{partner.name}</span>
                           {partner.name.includes("KEX") && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-50 text-[#D32F2F] border border-red-200">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-red-50 text-[#D32F2F] border border-red-200">
                               Strategic Partner
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-slate-600 font-medium">
+                        <p className="text-xs text-stone-600 font-medium">
                           {partner.contactPerson || "ฝ่ายประสานงานคู่ค้า"} {partner.phone ? `• โทร ${partner.phone}` : ""}
                         </p>
                       </div>
 
                       <div className="text-right">
-                        <div className="text-2xl font-black text-blue-700 font-mono">
+                        <div className="text-2xl font-medium text-blue-700 font-mono">
                           {partner._count?.drivers || 0}
                         </div>
-                        <span className="text-[11px] text-slate-500 font-medium">คนขับประจำ</span>
+                        <span className="text-[11px] text-stone-500 font-medium">คนขับประจำ</span>
                       </div>
                     </div>
                   ))}
@@ -1723,26 +1724,26 @@ function AdminPortalContent() {
         {activeTab === "applications" && (
           <div className="space-y-6 animate-in fade-in duration-300">
             {/* Header / Notice Banner */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/70 border border-amber-200 text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+            <div className="p-4 sm:p-5 rounded-md bg-amber-50/70 border border-amber-200 text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-md bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
                   <Clock className="w-4 h-4 text-amber-700" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-sm text-amber-950">
+                  <h4 className="font-medium text-sm text-amber-950">
                     คิวใบสมัครคนขับรอการตรวจสอบ ({pendingApps.length} รายการ)
                   </h4>
                   <p className="text-xs text-amber-800">
-                    เมื่อคุณกด <strong>&ldquo;อนุมัติเข้ากองรถ&rdquo;</strong> หรือ <strong>&ldquo;มอบหมายคู่ค้า&rdquo;</strong> รายชื่อจะย้ายไปยังแท็บ <strong>&ldquo;กองรถคนขับ (Fleet)&rdquo;</strong> ทันที
+                    เมื่อคุณกด <strong>"อนุมัติเข้ากองรถ"</strong> หรือ <strong>"มอบหมายคู่ค้า"</strong> รายชื่อจะย้ายไปยังแท็บ <strong>"กองรถคนขับ (Fleet)"</strong> ทันที
                   </p>
                 </div>
               </div>
             </div>
 
             {/* Filters Bar */}
-            <div className="p-4 sm:p-5 rounded-xl bg-white border border-slate-200 shadow-sm text-slate-800 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="p-4 sm:p-5 rounded-md bg-white border border-stone-200 text-stone-800 flex flex-col md:flex-row items-center justify-between gap-4">
               <div className="relative w-full md:w-96">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
@@ -1751,14 +1752,14 @@ function AdminPortalContent() {
                     if (e.key === "Enter") refreshData();
                   }}
                   placeholder="ค้นหาชื่อ, เบอร์โทร, จังหวัด, หรือประเภทรถ..."
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 text-xs sm:text-sm font-medium focus:outline-none focus:border-[#D32F2F] focus:ring-1 focus:ring-[#D32F2F] shadow-sm"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-md bg-white border border-stone-300 text-stone-900 placeholder:text-stone-400 text-xs sm:text-sm font-medium focus:outline-none focus:border-[#D32F2F] focus:ring-1 focus:ring-[#D32F2F]"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
                 <button
                   onClick={refreshData}
-                  className="px-5 py-2.5 rounded-xl bg-[#D32F2F] hover:bg-[#B71C1C] text-white text-xs sm:text-sm font-bold transition-all shadow-sm"
+                  className="px-5 py-2.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white text-xs sm:text-sm font-medium transition-all"
                 >
                   ค้นหา / รีเฟรช
                 </button>
@@ -1766,10 +1767,10 @@ function AdminPortalContent() {
             </div>
 
             {/* Pending Applications Data Table */}
-            <div className="rounded-xl bg-white border border-slate-200 text-slate-800 overflow-hidden shadow-sm">
+            <div className="rounded-md bg-white border border-stone-200 text-stone-800 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-slate-700">
-                  <thead className="bg-slate-100 text-slate-800 text-xs font-extrabold uppercase tracking-wider border-b border-slate-200">
+                <table className="w-full text-left text-sm text-stone-700">
+                  <thead className="bg-stone-100 text-stone-800 text-xs font-medium border-b border-stone-200">
                     <tr>
                       <th className="px-5 py-4">ผู้สมัคร / เบอร์โทร</th>
                       <th className="px-5 py-4">ประเภทยานพาหนะ</th>
@@ -1779,37 +1780,37 @@ function AdminPortalContent() {
                       <th className="px-5 py-4 text-right">การจัดการ (Actions)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-stone-100 bg-white">
                     {pendingApps.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-6 py-12 text-center text-slate-500 font-medium">
+                        <td colSpan={6} className="px-6 py-12 text-center text-stone-500 font-medium">
                           ไม่มีใบสมัครค้างตรวจสอบในระบบ ทุกรายการได้รับการจัดการเรียบร้อยแล้ว
                         </td>
                       </tr>
                     ) : (
                       pendingApps.map((app) => (
-                        <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+                        <tr key={app.id} className="hover:bg-stone-50/80 transition-colors">
                           <td className="px-5 py-4">
-                            <div className="font-extrabold text-slate-900 text-sm sm:text-base leading-snug">
+                            <div className="font-medium text-stone-900 text-sm sm:text-base leading-snug">
                               {app.fullName}
                             </div>
-                            <div className="text-xs text-slate-600 flex flex-wrap items-center gap-1.5 mt-1 font-medium">
+                            <div className="text-xs text-stone-600 flex flex-wrap items-center gap-1.5 mt-1 font-medium">
                               <Phone className="w-3.5 h-3.5 text-[#D32F2F] shrink-0" />
-                              <span className="font-bold text-slate-800">{app.phone}</span>
+                              <span className="font-medium text-stone-800">{app.phone}</span>
                               {app.lineId && (
-                                <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                <span className="text-emerald-700 font-medium bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                                   LINE: {app.lineId}
                                 </span>
                               )}
                             </div>
                             {app.province && (
-                              <div className="text-xs text-slate-500 flex items-center gap-1 mt-1 font-medium">
-                                <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                              <div className="text-xs text-stone-500 flex items-center gap-1 mt-1 font-medium">
+                                <MapPin className="w-3 h-3 text-stone-400 shrink-0" />
                                 <span>{app.province}</span>
                               </div>
                             )}
                             {app.documentUrl && (
-                              <div className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2.5 py-0.5 rounded-full mt-1.5 shadow-sm">
+                              <div className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-300 px-2.5 py-0.5 rounded-full mt-1.5">
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                 <span>แนบรูปเอกสารแล้ว</span>
                               </div>
@@ -1817,15 +1818,15 @@ function AdminPortalContent() {
                           </td>
 
                           <td className="px-5 py-4">
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-900 text-xs font-bold border border-slate-200 shadow-sm">
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-stone-100 text-stone-900 text-xs font-medium border border-stone-200">
                               <Truck className="w-4 h-4 text-[#D32F2F]" />
                               <span>{app.vehicleType}</span>
                             </div>
                           </td>
 
                           <td className="px-5 py-4">
-                            <div className="font-bold text-slate-900 text-xs sm:text-sm">{app.licenseType}</div>
-                            <div className="text-xs text-slate-500 font-medium mt-0.5">
+                            <div className="font-medium text-stone-900 text-xs sm:text-sm">{app.licenseType}</div>
+                            <div className="text-xs text-stone-500 font-medium mt-0.5">
                               {app.experienceYears} ปี ประสบการณ์
                             </div>
                           </td>
@@ -1834,7 +1835,7 @@ function AdminPortalContent() {
                             {renderStatusBadge(app.status, app.assignedPartner?.name)}
                           </td>
 
-                          <td className="px-5 py-4 text-xs font-semibold text-slate-600">
+                          <td className="px-5 py-4 text-xs font-normal text-stone-600">
                             {new Date(app.createdAt).toLocaleDateString("th-TH", {
                               day: "numeric",
                               month: "short",
@@ -1847,7 +1848,7 @@ function AdminPortalContent() {
                               {/* Quick Approve to Fleet */}
                               <button
                                 onClick={() => handleQuickStatusChange(app.id, "APPROVED")}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-bold flex items-center gap-1 transition-all shadow-sm"
+                                className="px-3 py-1.5 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-medium flex items-center gap-1 transition-all"
                                 title="อนุมัติเข้ากองรถบริษัท"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1861,7 +1862,7 @@ function AdminPortalContent() {
                                   const kex = partners.find((p) => p.name.includes("KEX"));
                                   if (kex) setSelectedPartnerId(kex.id);
                                 }}
-                                className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-[#D32F2F] text-[#D32F2F] hover:text-white border border-red-200 text-xs font-bold flex items-center gap-1 transition-all shadow-sm"
+                                className="px-3 py-1.5 rounded-md bg-red-50 hover:bg-[#D32F2F] text-[#D32F2F] hover:text-white border border-red-200 text-xs font-medium flex items-center gap-1 transition-all"
                                 title="มอบหมายให้คู่ค้า (KEX, SCG ฯลฯ)"
                               >
                                 <Building2 className="w-3.5 h-3.5" />
@@ -1871,7 +1872,7 @@ function AdminPortalContent() {
                               {/* Reject */}
                               <button
                                 onClick={() => handleQuickStatusChange(app.id, "REJECTED")}
-                                className="p-1.5 rounded-lg bg-slate-50 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 hover:border-rose-200 text-xs transition-colors"
+                                className="p-1.5 rounded-md bg-stone-50 hover:bg-rose-50 text-stone-500 hover:text-rose-600 border border-stone-200 hover:border-rose-200 text-xs transition-colors"
                                 title="ไม่อนุมัติใบสมัคร"
                               >
                                 <XCircle className="w-4 h-4" />
@@ -1880,7 +1881,7 @@ function AdminPortalContent() {
                               {/* Ban Driver */}
                               <button
                                 onClick={() => handleOpenBanModal(app)}
-                                className="p-1.5 rounded-lg bg-slate-50 hover:bg-purple-50 text-slate-500 hover:text-purple-700 border border-slate-200 hover:border-purple-200 text-xs transition-colors"
+                                className="p-1.5 rounded-md bg-stone-50 hover:bg-purple-50 text-stone-500 hover:text-purple-700 border border-stone-200 hover:border-purple-200 text-xs transition-colors"
                                 title="แบนคนขับ / บันทึกเข้าบัญชีดำ"
                               >
                                 <Ban className="w-4 h-4" />
@@ -1889,7 +1890,7 @@ function AdminPortalContent() {
                               {/* View Details */}
                               <button
                                 onClick={() => setSelectedApp(app)}
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs transition-colors shadow-sm"
+                                className="p-1.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 text-xs transition-colors"
                                 title="ดูรายละเอียดเต็ม"
                               >
                                 <Eye className="w-4 h-4" />
@@ -1912,13 +1913,13 @@ function AdminPortalContent() {
         {activeTab === "fleet" && (
           <div className="space-y-6 animate-in fade-in duration-300">
             {/* Header / Notice Banner */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-emerald-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+            <div className="p-4 sm:p-5 rounded-md bg-emerald-50/70 border border-emerald-200 text-emerald-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-md bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
                   <Truck className="w-4 h-4 text-emerald-700" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-sm text-emerald-950">
+                  <h4 className="font-medium text-sm text-emerald-950">
                     กองยานพาหนะและคนขับ (Fleet Management) — {fleetApps.length} คน
                   </h4>
                   <p className="text-xs text-emerald-800">
@@ -1929,9 +1930,9 @@ function AdminPortalContent() {
             </div>
 
             {/* Filters Bar */}
-            <div className="p-4 sm:p-5 rounded-xl bg-white border border-slate-200 shadow-sm text-slate-800 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="p-4 sm:p-5 rounded-md bg-white border border-stone-200 text-stone-800 flex flex-col md:flex-row items-center justify-between gap-4">
               <div className="relative w-full md:w-96">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
@@ -1940,18 +1941,18 @@ function AdminPortalContent() {
                     if (e.key === "Enter") refreshData();
                   }}
                   placeholder="ค้นหาชื่อคนขับ, เบอร์โทร, จังหวัด, ทะเบียน..."
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 text-xs sm:text-sm font-medium focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 shadow-sm"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-md bg-white border border-stone-300 text-stone-900 placeholder:text-stone-400 text-xs sm:text-sm font-medium focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
                 <div className="flex items-center gap-2">
-                  <Filter className="w-4 h-4 text-slate-500" />
+                  <Filter className="w-4 h-4 text-stone-500" />
                   <select
                     value={partnerFilter}
                     onChange={(e) => setPartnerFilter(e.target.value)}
                     aria-label="กรองคู่ค้าพันธมิตร"
-                    className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs sm:text-sm font-bold focus:outline-none focus:border-emerald-600 shadow-sm"
+                    className="px-3.5 py-2.5 rounded-md bg-white border border-stone-300 text-stone-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-emerald-600"
                   >
                     <option value="ALL">คู่ค้าทั้งหมด (รวมกองรถบริษัท)</option>
                     {partners.map((p) => (
@@ -1964,7 +1965,7 @@ function AdminPortalContent() {
 
                 <button
                   onClick={refreshData}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold transition-all shadow-sm"
+                  className="px-5 py-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium transition-all"
                 >
                   ค้นหา
                 </button>
@@ -1972,10 +1973,10 @@ function AdminPortalContent() {
             </div>
 
             {/* Fleet Drivers Data Table */}
-            <div className="rounded-xl bg-white border border-slate-200 text-slate-800 overflow-hidden shadow-sm">
+            <div className="rounded-md bg-white border border-stone-200 text-stone-800 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-slate-700">
-                  <thead className="bg-slate-100 text-slate-800 text-xs font-extrabold uppercase tracking-wider border-b border-slate-200">
+                <table className="w-full text-left text-sm text-stone-700">
+                  <thead className="bg-stone-100 text-stone-800 text-xs font-medium border-b border-stone-200">
                     <tr>
                       <th className="px-5 py-4">คนขับ / เบอร์ติดต่อ</th>
                       <th className="px-5 py-4">ประเภทยานพาหนะ</th>
@@ -1985,47 +1986,47 @@ function AdminPortalContent() {
                       <th className="px-5 py-4 text-right">การจัดการ (Actions)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-stone-100 bg-white">
                     {fleetApps.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-6 py-12 text-center text-slate-500 font-medium">
+                        <td colSpan={6} className="px-6 py-12 text-center text-stone-500 font-medium">
                           ยังไม่มีคนขับในกองรถ หรือไม่พบข้อมูลตามตัวกรองที่เลือก
                         </td>
                       </tr>
                     ) : (
                       fleetApps.map((app) => (
-                        <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+                        <tr key={app.id} className="hover:bg-stone-50/80 transition-colors">
                           <td className="px-5 py-4">
-                            <div className="font-extrabold text-slate-900 text-sm sm:text-base leading-snug">
+                            <div className="font-medium text-stone-900 text-sm sm:text-base leading-snug">
                               {app.fullName}
                             </div>
-                            <div className="text-xs text-slate-600 flex flex-wrap items-center gap-1.5 mt-1 font-medium">
+                            <div className="text-xs text-stone-600 flex flex-wrap items-center gap-1.5 mt-1 font-medium">
                               <Phone className="w-3.5 h-3.5 text-[#D32F2F] shrink-0" />
-                              <span className="font-bold text-slate-800">{app.phone}</span>
+                              <span className="font-medium text-stone-800">{app.phone}</span>
                               {app.lineId && (
-                                <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                <span className="text-emerald-700 font-medium bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                                   LINE: {app.lineId}
                                 </span>
                               )}
                             </div>
                             {app.province && (
-                              <div className="text-xs text-slate-500 flex items-center gap-1 mt-1 font-medium">
-                                <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                              <div className="text-xs text-stone-500 flex items-center gap-1 mt-1 font-medium">
+                                <MapPin className="w-3 h-3 text-stone-400 shrink-0" />
                                 <span>{app.province}</span>
                               </div>
                             )}
                           </td>
 
                           <td className="px-5 py-4">
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-900 text-xs font-bold border border-emerald-200 shadow-sm">
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-50 text-emerald-900 text-xs font-medium border border-emerald-200">
                               <Truck className="w-4 h-4 text-emerald-600" />
                               <span>{app.vehicleType}</span>
                             </div>
                           </td>
 
                           <td className="px-5 py-4">
-                            <div className="font-bold text-slate-900 text-xs sm:text-sm">{app.licenseType}</div>
-                            <div className="text-xs text-slate-500 font-medium mt-0.5">
+                            <div className="font-medium text-stone-900 text-xs sm:text-sm">{app.licenseType}</div>
+                            <div className="text-xs text-stone-500 font-medium mt-0.5">
                               {app.experienceYears} ปี ประสบการณ์
                             </div>
                           </td>
@@ -2034,7 +2035,7 @@ function AdminPortalContent() {
                             {renderStatusBadge(app.status, app.assignedPartner?.name)}
                           </td>
 
-                          <td className="px-5 py-4 text-xs font-semibold text-slate-600">
+                          <td className="px-5 py-4 text-xs font-normal text-stone-600">
                             {new Date(app.createdAt).toLocaleDateString("th-TH", {
                               day: "numeric",
                               month: "short",
@@ -2051,7 +2052,7 @@ function AdminPortalContent() {
                                   const kex = partners.find((p) => p.name.includes("KEX"));
                                   if (kex) setSelectedPartnerId(kex.id);
                                 }}
-                                className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 text-xs font-bold flex items-center gap-1 transition-all shadow-sm"
+                                className="px-3 py-1.5 rounded-md bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 text-xs font-medium flex items-center gap-1 transition-all"
                                 title="มอบหมายหรือเปลี่ยนคู่ค้า"
                               >
                                 <Building2 className="w-3.5 h-3.5" />
@@ -2061,7 +2062,7 @@ function AdminPortalContent() {
                               {/* Demote from Fleet to Rejected */}
                               <button
                                 onClick={() => handleQuickStatusChange(app.id, "REJECTED")}
-                                className="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-xs font-semibold transition-colors"
+                                className="px-2.5 py-1.5 rounded-md bg-stone-50 hover:bg-rose-50 text-stone-600 hover:text-rose-700 border border-stone-200 hover:border-rose-200 text-xs font-normal transition-colors"
                                 title="ถอดออกจากกองรถ (ปรับเป็นไม่อนุมัติ)"
                               >
                                 <span>ถอดออก</span>
@@ -2070,7 +2071,7 @@ function AdminPortalContent() {
                               {/* Ban Driver */}
                               <button
                                 onClick={() => handleOpenBanModal(app)}
-                                className="p-1.5 rounded-lg bg-slate-50 hover:bg-purple-50 text-slate-500 hover:text-purple-700 border border-slate-200 hover:border-purple-200 text-xs transition-colors"
+                                className="p-1.5 rounded-md bg-stone-50 hover:bg-purple-50 text-stone-500 hover:text-purple-700 border border-stone-200 hover:border-purple-200 text-xs transition-colors"
                                 title="แบนคนขับ / บันทึกเข้าบัญชีดำ"
                               >
                                 <Ban className="w-4 h-4" />
@@ -2079,7 +2080,7 @@ function AdminPortalContent() {
                               {/* View Details */}
                               <button
                                 onClick={() => setSelectedApp(app)}
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs transition-colors shadow-sm"
+                                className="p-1.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 text-xs transition-colors"
                                 title="ดูรายละเอียดเต็ม"
                               >
                                 <Eye className="w-4 h-4" />
@@ -2102,27 +2103,27 @@ function AdminPortalContent() {
         {activeTab === "rejected" && (
           <div className="space-y-6 animate-in fade-in duration-300">
             {/* Header / Notice Banner */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-rose-50/70 border border-rose-200 text-rose-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+            <div className="p-4 sm:p-5 rounded-md bg-rose-50/70 border border-rose-200 text-rose-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-rose-100 border border-rose-200 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-md bg-rose-100 border border-rose-200 flex items-center justify-center shrink-0">
                   <XCircle className="w-4 h-4 text-rose-700" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-sm text-rose-950">
+                  <h4 className="font-medium text-sm text-rose-950">
                     รายการใบสมัครไม่ผ่านการอนุมัติ / สละสิทธิ์ ({rejectedApps.length} รายการ)
                   </h4>
                   <p className="text-xs text-rose-800">
-                    ผู้สมัครที่ไม่ผ่านเกณฑ์การคัดเลือก คุณสามารถกด <strong>&ldquo;นำกลับมาพิจารณาใหม่&rdquo;</strong> เพื่อย้ายกลับไปยังแท็บรอตรวจได้ตลอดเวลา
+                    ผู้สมัครที่ไม่ผ่านเกณฑ์การคัดเลือก คุณสามารถกด <strong>"นำกลับมาพิจารณาใหม่"</strong> เพื่อย้ายกลับไปยังแท็บรอตรวจได้ตลอดเวลา
                   </p>
                 </div>
               </div>
             </div>
 
             {/* Rejected Applications Data Table */}
-            <div className="rounded-xl bg-white border border-slate-200 text-slate-800 overflow-hidden shadow-sm">
+            <div className="rounded-md bg-white border border-stone-200 text-stone-800 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-slate-700">
-                  <thead className="bg-slate-100 text-slate-800 text-xs font-extrabold uppercase tracking-wider border-b border-slate-200">
+                <table className="w-full text-left text-sm text-stone-700">
+                  <thead className="bg-stone-100 text-stone-800 text-xs font-medium border-b border-stone-200">
                     <tr>
                       <th className="px-5 py-4">ผู้สมัคร / เบอร์โทร</th>
                       <th className="px-5 py-4">ประเภทยานพาหนะ</th>
@@ -2132,47 +2133,47 @@ function AdminPortalContent() {
                       <th className="px-5 py-4 text-right">การจัดการ (Actions)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-stone-100 bg-white">
                     {rejectedApps.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-6 py-12 text-center text-slate-500 font-medium">
+                        <td colSpan={6} className="px-6 py-12 text-center text-stone-500 font-medium">
                           ไม่มีรายการที่ถูกปฏิเสธในระบบ
                         </td>
                       </tr>
                     ) : (
                       rejectedApps.map((app) => (
-                        <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+                        <tr key={app.id} className="hover:bg-stone-50/80 transition-colors">
                           <td className="px-5 py-4">
-                            <div className="font-extrabold text-slate-900 text-sm sm:text-base leading-snug">
+                            <div className="font-medium text-stone-900 text-sm sm:text-base leading-snug">
                               {app.fullName}
                             </div>
-                            <div className="text-xs text-slate-600 flex flex-wrap items-center gap-1.5 mt-1 font-medium">
+                            <div className="text-xs text-stone-600 flex flex-wrap items-center gap-1.5 mt-1 font-medium">
                               <Phone className="w-3.5 h-3.5 text-[#D32F2F] shrink-0" />
-                              <span className="font-bold text-slate-800">{app.phone}</span>
+                              <span className="font-medium text-stone-800">{app.phone}</span>
                               {app.lineId && (
-                                <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                <span className="text-emerald-700 font-medium bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                                   LINE: {app.lineId}
                                 </span>
                               )}
                             </div>
                             {app.province && (
-                              <div className="text-xs text-slate-500 flex items-center gap-1 mt-1 font-medium">
-                                <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                              <div className="text-xs text-stone-500 flex items-center gap-1 mt-1 font-medium">
+                                <MapPin className="w-3 h-3 text-stone-400 shrink-0" />
                                 <span>{app.province}</span>
                               </div>
                             )}
                           </td>
 
                           <td className="px-5 py-4">
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-900 text-xs font-bold border border-slate-200 shadow-sm">
-                              <Truck className="w-4 h-4 text-slate-500" />
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-stone-100 text-stone-900 text-xs font-medium border border-stone-200">
+                              <Truck className="w-4 h-4 text-stone-500" />
                               <span>{app.vehicleType}</span>
                             </div>
                           </td>
 
                           <td className="px-5 py-4">
-                            <div className="font-bold text-slate-900 text-xs sm:text-sm">{app.licenseType}</div>
-                            <div className="text-xs text-slate-500 font-medium mt-0.5">
+                            <div className="font-medium text-stone-900 text-xs sm:text-sm">{app.licenseType}</div>
+                            <div className="text-xs text-stone-500 font-medium mt-0.5">
                               {app.experienceYears} ปี ประสบการณ์
                             </div>
                           </td>
@@ -2181,7 +2182,7 @@ function AdminPortalContent() {
                             {renderStatusBadge(app.status)}
                           </td>
 
-                          <td className="px-5 py-4 text-xs font-semibold text-slate-600">
+                          <td className="px-5 py-4 text-xs font-normal text-stone-600">
                             {new Date(app.createdAt).toLocaleDateString("th-TH", {
                               day: "numeric",
                               month: "short",
@@ -2194,7 +2195,7 @@ function AdminPortalContent() {
                               {/* Restore to Pending */}
                               <button
                                 onClick={() => handleQuickStatusChange(app.id, "PENDING")}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-bold flex items-center gap-1 transition-all shadow-sm"
+                                className="px-3 py-1.5 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-medium flex items-center gap-1 transition-all"
                                 title="กู้คืนสถานะกลับไปรอตรวจสอบ"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
@@ -2204,7 +2205,7 @@ function AdminPortalContent() {
                               {/* Ban Driver */}
                               <button
                                 onClick={() => handleOpenBanModal(app)}
-                                className="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-700 text-purple-700 hover:text-white border border-purple-200 text-xs font-bold flex items-center gap-1 transition-all shadow-sm"
+                                className="px-2.5 py-1.5 rounded-md bg-purple-50 hover:bg-purple-700 text-purple-700 hover:text-white border border-purple-200 text-xs font-medium flex items-center gap-1 transition-all"
                                 title="แบนเข้าบัญชีดำ"
                               >
                                 <Ban className="w-3.5 h-3.5" />
@@ -2214,7 +2215,7 @@ function AdminPortalContent() {
                               {/* View Details */}
                               <button
                                 onClick={() => setSelectedApp(app)}
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs transition-colors shadow-sm"
+                                className="p-1.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 text-xs transition-colors"
                                 title="ดูรายละเอียดเต็ม"
                               >
                                 <Eye className="w-4 h-4" />
@@ -2223,7 +2224,7 @@ function AdminPortalContent() {
                               {/* Delete */}
                               <button
                                 onClick={() => handleDeleteApp(app.id)}
-                                className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs transition-colors"
+                                className="p-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs transition-colors"
                                 title="ลบข้อมูล"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -2246,17 +2247,17 @@ function AdminPortalContent() {
         {activeTab === "banned" && (
           <div className="space-y-6 animate-in fade-in duration-300">
             {/* Security Banner */}
-            <div className="p-5 rounded-2xl bg-purple-50 border border-purple-200 text-purple-950 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
+            <div className="p-5 rounded-md bg-purple-50 border border-purple-200 text-purple-950 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-100 border border-purple-200 text-purple-700 flex items-center justify-center shrink-0 mt-0.5">
+                <div className="w-10 h-10 rounded-md bg-purple-100 border border-purple-200 text-purple-700 flex items-center justify-center shrink-0 mt-0.5">
                   <ShieldAlert className="w-5 h-5" />
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <h4 className="font-extrabold text-base text-purple-950">
+                    <h4 className="font-medium text-base text-purple-950">
                       ระบบป้องกันและตรวจจับบัญชีดำอัตโนมัติ (Blacklist Protection Active)
                     </h4>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-purple-200 text-purple-900 border border-purple-300 uppercase">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-purple-200 text-purple-900 border border-purple-300">
                       24/7 Protected
                     </span>
                   </div>
@@ -2268,10 +2269,10 @@ function AdminPortalContent() {
             </div>
 
             {/* Banned Drivers Data Table */}
-            <div className="rounded-xl bg-white border border-slate-200 text-slate-800 overflow-hidden shadow-sm">
+            <div className="rounded-md bg-white border border-stone-200 text-stone-800 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-slate-700">
-                  <thead className="bg-slate-100 text-slate-800 text-xs font-extrabold uppercase tracking-wider border-b border-slate-200">
+                <table className="w-full text-left text-sm text-stone-700">
+                  <thead className="bg-stone-100 text-stone-800 text-xs font-medium border-b border-stone-200">
                     <tr>
                       <th className="px-5 py-4">ผู้ถูกระงับสิทธิ์ / เบอร์โทร</th>
                       <th className="px-5 py-4">ประเภทยานพาหนะ</th>
@@ -2281,10 +2282,10 @@ function AdminPortalContent() {
                       <th className="px-5 py-4 text-right">การจัดการ (Actions)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-stone-100 bg-white">
                     {bannedApps.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-6 py-12 text-center text-slate-500 font-medium">
+                        <td colSpan={6} className="px-6 py-12 text-center text-stone-500 font-medium">
                           ไม่มีบุคคลในบัญชีดำ (Blacklist ว่างเปล่า)
                         </td>
                       </tr>
@@ -2292,57 +2293,57 @@ function AdminPortalContent() {
                       bannedApps.map((app) => (
                         <tr key={app.id} className="hover:bg-purple-50/40 transition-colors">
                           <td className="px-5 py-4">
-                            <div className="font-extrabold text-slate-900 text-sm sm:text-base leading-snug flex items-center gap-2">
+                            <div className="font-medium text-stone-900 text-sm sm:text-base leading-snug flex items-center gap-2">
                               <span>{app.fullName}</span>
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-purple-100 text-purple-800 border border-purple-200">
                                 Banned
                               </span>
                             </div>
-                            <div className="text-xs text-slate-600 flex flex-wrap items-center gap-1.5 mt-1 font-medium">
+                            <div className="text-xs text-stone-600 flex flex-wrap items-center gap-1.5 mt-1 font-medium">
                               <Phone className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                              <span className="font-bold text-slate-800">{app.phone}</span>
+                              <span className="font-medium text-stone-800">{app.phone}</span>
                               {app.lineId && (
-                                <span className="text-slate-600 font-mono text-[11px] bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                                <span className="text-stone-600 font-mono text-[11px] bg-stone-100 px-2 py-0.5 rounded border border-stone-200">
                                   LINE: {app.lineId}
                                 </span>
                               )}
                             </div>
                             {app.province && (
-                              <div className="text-xs text-slate-500 flex items-center gap-1 mt-1">
-                                <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                              <div className="text-xs text-stone-500 flex items-center gap-1 mt-1">
+                                <MapPin className="w-3 h-3 text-stone-400 shrink-0" />
                                 <span>{app.province}</span>
                               </div>
                             )}
                           </td>
 
                           <td className="px-5 py-4">
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-xs font-bold border border-slate-200">
-                              <Truck className="w-4 h-4 text-slate-500" />
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-stone-100 text-stone-800 text-xs font-medium border border-stone-200">
+                              <Truck className="w-4 h-4 text-stone-500" />
                               <span>{app.vehicleType}</span>
                             </div>
                           </td>
 
                           <td className="px-5 py-4 max-w-xs">
-                            <div className="text-xs text-rose-900 font-bold bg-rose-50 border border-rose-200 p-2.5 rounded-lg">
+                            <div className="text-xs text-rose-900 font-medium bg-rose-50 border border-rose-200 p-2.5 rounded-md">
                               {app.banReason || "ถูกระงับสิทธิ์โดยผู้ดูแลระบบ"}
                             </div>
                           </td>
 
                           <td className="px-5 py-4">
                             {app.banReason?.includes("ตรวจพบบัญชีดำ") || app.banReason?.includes("AI") ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-900 border border-purple-300 shadow-sm">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-900 border border-purple-300">
                                 <ShieldAlert className="w-3.5 h-3.5 text-purple-700" />
                                 <span>ระบบบล็อกอัตโนมัติ</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-300">
-                                <Shield className="w-3.5 h-3.5 text-slate-600" />
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-800 border border-stone-300">
+                                <Shield className="w-3.5 h-3.5 text-stone-600" />
                                 <span>บันทึกโดยแอดมิน</span>
                               </span>
                             )}
                           </td>
 
-                          <td className="px-5 py-4 text-xs font-semibold text-slate-600">
+                          <td className="px-5 py-4 text-xs font-normal text-stone-600">
                             {new Date(app.createdAt).toLocaleDateString("th-TH", {
                               day: "numeric",
                               month: "short",
@@ -2355,7 +2356,7 @@ function AdminPortalContent() {
                               {/* Unban Button */}
                               <button
                                 onClick={() => handleUnbanDriver(app.id, app.fullName)}
-                                className="px-3 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-700 text-purple-700 hover:text-white border border-purple-200 text-xs font-bold flex items-center gap-1 transition-all shadow-sm"
+                                className="px-3 py-1.5 rounded-md bg-purple-50 hover:bg-purple-700 text-purple-700 hover:text-white border border-purple-200 text-xs font-medium flex items-center gap-1 transition-all"
                                 title="ปลดแบนและลบออกจาก Blacklist"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
@@ -2365,7 +2366,7 @@ function AdminPortalContent() {
                               {/* View Details */}
                               <button
                                 onClick={() => setSelectedApp(app)}
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs transition-colors shadow-sm"
+                                className="p-1.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 text-xs transition-colors"
                                 title="ดูรายละเอียดเต็ม"
                               >
                                 <Eye className="w-4 h-4" />
@@ -2374,7 +2375,7 @@ function AdminPortalContent() {
                               {/* Delete */}
                               <button
                                 onClick={() => handleDeleteApp(app.id)}
-                                className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs transition-colors"
+                                className="p-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs transition-colors"
                                 title="ลบข้อมูล"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -2398,60 +2399,60 @@ function AdminPortalContent() {
               {partners.map((partner) => (
                 <div
                   key={partner.id}
-                  className="p-6 rounded-2xl bg-white border border-slate-200 text-slate-800 shadow-sm space-y-4 hover:border-slate-300 transition-colors"
+                  className="p-6 rounded-md bg-white border border-stone-200 text-stone-800 space-y-4 hover:border-stone-300 transition-colors"
                 >
                   <div className="flex items-start justify-between">
                     <div>
                       <div className="flex items-center gap-2">
-                        <h4 className="text-xl font-extrabold text-slate-900">{partner.name}</h4>
+                        <h4 className="text-xl font-medium text-stone-900">{partner.name}</h4>
                         {partner.name.includes("KEX") && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-50 text-[#D32F2F] border border-red-200">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-red-50 text-[#D32F2F] border border-red-200">
                             Default
                           </span>
                         )}
                       </div>
-                      <span className="text-xs text-slate-500 mt-1 block font-mono">
+                      <span className="text-xs text-stone-500 mt-1 block font-mono">
                         รหัส: {partner.id.slice(0, 8)}
                       </span>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-red-50 text-[#D32F2F] border border-red-200">
+                    <div className="p-3 rounded-md bg-red-50 text-[#D32F2F] border border-red-200">
                       <Building2 className="w-6 h-6" />
                     </div>
                   </div>
 
-                  <div className="space-y-2 text-xs text-slate-700 border-t border-slate-100 pt-3">
+                  <div className="space-y-2 text-xs text-stone-700 border-t border-stone-100 pt-3">
                     <p>
-                      <strong className="text-slate-900 font-bold">ผู้ติดต่อ:</strong>{" "}
+                      <strong className="text-stone-900 font-medium">ผู้ติดต่อ:</strong>{" "}
                       {partner.contactPerson || "ไม่ระบุ"}
                     </p>
                     <p>
-                      <strong className="text-slate-900 font-bold">เบอร์โทรศัพท์:</strong>{" "}
+                      <strong className="text-stone-900 font-medium">เบอร์โทรศัพท์:</strong>{" "}
                       {partner.phone || "ไม่ระบุ"}
                     </p>
                     <p>
-                      <strong className="text-slate-900 font-bold">อีเมล:</strong>{" "}
+                      <strong className="text-stone-900 font-medium">อีเมล:</strong>{" "}
                       {partner.email || "ไม่ระบุ"}
                     </p>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-                    <span className="text-xs text-slate-600 font-medium">คนขับที่จัดสรรให้:</span>
-                    <span className="text-lg font-black text-[#D32F2F] font-mono">
+                  <div className="p-4 rounded-md bg-stone-50 border border-stone-200 flex items-center justify-between">
+                    <span className="text-xs text-stone-600 font-medium">คนขับที่จัดสรรให้:</span>
+                    <span className="text-lg font-medium text-[#D32F2F] font-mono">
                       {partner._count?.drivers || 0} คน
                     </span>
                   </div>
 
                   {partner.drivers && partner.drivers.length > 0 && (
                     <div className="space-y-1.5 pt-1">
-                      <span className="text-[11px] text-slate-600 font-bold block">
+                      <span className="text-[11px] text-stone-600 font-medium block">
                         รายชื่อคนขับล่าสุด:
                       </span>
-                      <ul className="text-xs text-slate-700 space-y-1">
+                      <ul className="text-xs text-stone-700 space-y-1">
                         {partner.drivers.slice(0, 3).map((d) => (
-                          <li key={d.id} className="flex items-center justify-between bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg">
-                            <span className="font-semibold text-slate-900">{d.fullName}</span>
-                            <span className="text-[10px] text-slate-500 font-medium">{d.vehicleType}</span>
+                          <li key={d.id} className="flex items-center justify-between bg-stone-50 border border-stone-200 px-2.5 py-1.5 rounded-md">
+                            <span className="font-normal text-stone-900">{d.fullName}</span>
+                            <span className="text-[10px] text-stone-500 font-medium">{d.vehicleType}</span>
                           </li>
                         ))}
                       </ul>
@@ -2467,23 +2468,23 @@ function AdminPortalContent() {
         {activeTab === "milestones" && (
           <div className="space-y-6 animate-in fade-in duration-300">
             {/* Header Banner */}
-            <div className="p-6 rounded-2xl bg-white border border-slate-200 text-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+            <div className="p-6 rounded-md bg-white border border-stone-200 text-stone-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <div className="inline-flex items-center gap-2 text-xs font-bold text-[#D32F2F] uppercase tracking-wider">
+                <div className="inline-flex items-center gap-2 text-xs font-medium text-[#D32F2F]">
                   <History className="w-4 h-4" />
                   <span>ก้าวสำคัญและความสำเร็จ (Company Milestones Timeline)</span>
                 </div>
-                <h3 className="text-xl font-extrabold text-slate-900">
+                <h3 className="text-xl font-medium text-stone-900">
                   จัดการเส้นทางการเติบโตของ บริษัท 5 สิงหา ทรานสปอร์ต จำกัด
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-600 max-w-2xl font-normal">
+                <p className="text-xs sm:text-sm text-stone-600 max-w-2xl font-normal">
                   ข้อมูลที่บันทึกในส่วนนี้จะถูกส่งไปแสดงผลบนไทม์ไลน์หน้าแรก (Landing Page) แบบไดนามิกทันที คุณสามารถแก้ไขข้อความ เพิ่มเหตุการณ์ใหม่ หรือเลื่อนลำดับขึ้นลงได้
                 </p>
               </div>
 
               <button
                 onClick={handleOpenCreateMilestone}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-bold text-sm shadow-sm transition-all shrink-0"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-medium text-sm transition-all shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>เพิ่มก้าวสำคัญใหม่</span>
@@ -2492,17 +2493,17 @@ function AdminPortalContent() {
 
             {/* Milestones List */}
             {milestones.length === 0 ? (
-              <div className="p-12 text-center rounded-2xl bg-white border border-slate-200 text-slate-800 space-y-4 shadow-sm">
-                <div className="w-14 h-14 rounded-2xl bg-red-50 text-[#D32F2F] border border-red-100 flex items-center justify-center mx-auto">
+              <div className="p-12 text-center rounded-md bg-white border border-stone-200 text-stone-800 space-y-4">
+                <div className="w-14 h-14 rounded-md bg-red-50 text-[#D32F2F] border border-red-100 flex items-center justify-center mx-auto">
                   <History className="w-7 h-7" />
                 </div>
-                <h4 className="text-lg font-bold text-slate-900">ยังไม่มีข้อมูลก้าวสำคัญในระบบ</h4>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                <h4 className="text-lg font-medium text-stone-900">ยังไม่มีข้อมูลก้าวสำคัญในระบบ</h4>
+                <p className="text-xs text-stone-500 max-w-md mx-auto">
                   กดปุ่มด้านล่างเพื่อเพิ่มก้าวสำคัญหรือความสำเร็จแรกของบริษัท
                 </p>
                 <button
                   onClick={handleOpenCreateMilestone}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-bold text-xs shadow-sm transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-medium text-xs transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   <span>เพิ่มก้าวสำคัญใหม่ตอนนี้</span>
@@ -2513,7 +2514,7 @@ function AdminPortalContent() {
                 {milestones.map((m, index) => (
                   <div
                     key={m.id}
-                    className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 text-slate-800 hover:border-slate-300 transition-all shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+                    className="p-5 sm:p-6 rounded-md bg-white border border-stone-200 text-stone-800 hover:border-stone-300 transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
                   >
                     {/* Left: Reorder Controls + Year Badge */}
                     <div className="flex items-center gap-4">
@@ -2523,7 +2524,7 @@ function AdminPortalContent() {
                           onClick={() => handleMoveMilestone(m.id, "up")}
                           disabled={index === 0 || isPending}
                           title="เลื่อนขึ้น"
-                          className="p-1.5 rounded-lg bg-slate-100 border border-slate-300 hover:bg-slate-200 text-slate-700 disabled:opacity-30 disabled:hover:bg-slate-100 transition-colors shadow-sm"
+                          className="p-1.5 rounded-md bg-stone-100 border border-stone-300 hover:bg-stone-200 text-stone-700 disabled:opacity-30 disabled:hover:bg-stone-100 transition-colors"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -2531,7 +2532,7 @@ function AdminPortalContent() {
                           onClick={() => handleMoveMilestone(m.id, "down")}
                           disabled={index === milestones.length - 1 || isPending}
                           title="เลื่อนลง"
-                          className="p-1.5 rounded-lg bg-slate-100 border border-slate-300 hover:bg-slate-200 text-slate-700 disabled:opacity-30 disabled:hover:bg-slate-100 transition-colors shadow-sm"
+                          className="p-1.5 rounded-md bg-stone-100 border border-stone-300 hover:bg-stone-200 text-stone-700 disabled:opacity-30 disabled:hover:bg-stone-100 transition-colors"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -2539,10 +2540,10 @@ function AdminPortalContent() {
 
                       {/* Year Badge */}
                       <div className="text-center">
-                        <span className="px-3.5 py-1.5 rounded-full text-xs font-black bg-[#D32F2F] text-white shadow-sm font-mono block">
+                        <span className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-[#D32F2F] text-white font-mono block">
                           {m.year}
                         </span>
-                        <span className="text-[10px] text-slate-500 font-mono mt-1 block">
+                        <span className="text-[10px] text-stone-500 font-mono mt-1 block">
                           ลำดับ #{index + 1}
                         </span>
                       </div>
@@ -2551,31 +2552,31 @@ function AdminPortalContent() {
                     {/* Middle: Details */}
                     <div className="flex-1 space-y-1.5 pr-0 md:pr-4">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-base sm:text-lg font-bold text-slate-900">
+                        <h4 className="text-base sm:text-lg font-medium text-stone-900">
                           {m.title}
                         </h4>
                         {m.tag && (
-                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-50 text-[#D32F2F] border border-red-200">
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-50 text-[#D32F2F] border border-red-200">
                             {m.tag}
                           </span>
                         )}
                         {!m.isActive && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-300">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-stone-100 text-stone-600 border border-stone-300">
                             ซ่อนจากหน้าเว็บ
                           </span>
                         )}
                       </div>
 
-                      <p className="text-xs sm:text-sm text-slate-600 font-normal leading-relaxed">
+                      <p className="text-xs sm:text-sm text-stone-600 font-normal leading-relaxed">
                         {m.description}
                       </p>
                     </div>
 
                     {/* Right: Actions */}
-                    <div className="flex items-center gap-2 self-end md:self-center shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100 w-full md:w-auto justify-end">
+                    <div className="flex items-center gap-2 self-end md:self-center shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-stone-100 w-full md:w-auto justify-end">
                       <button
                         onClick={() => handleOpenEditMilestone(m)}
-                        className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors border border-slate-300 shadow-sm"
+                        className="px-3.5 py-2 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium flex items-center gap-1.5 transition-colors border border-stone-300"
                       >
                         <Edit3 className="w-3.5 h-3.5 text-blue-600" />
                         <span>แก้ไข</span>
@@ -2583,7 +2584,7 @@ function AdminPortalContent() {
 
                       <button
                         onClick={() => handleDeleteMilestone(m.id, m.year)}
-                        className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors shadow-sm"
+                        className="p-2 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors"
                         title="ลบก้าวสำคัญนี้"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -2600,19 +2601,19 @@ function AdminPortalContent() {
         {activeTab === "siteContent" && (
           <div className="space-y-6">
             {/* Editor Mode Selector Bar */}
-            <div className="p-3 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="p-3 bg-white rounded-md border border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-black text-slate-500 uppercase tracking-wider px-2">
+                <span className="text-xs font-medium text-stone-500 px-2">
                   โหมดการแก้ไข:
                 </span>
-                <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                <div className="flex flex-wrap items-center gap-1.5 p-1 bg-stone-100 rounded-md border border-stone-200">
                   <button
                     type="button"
                     onClick={() => setCmsMode("visual")}
-                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-medium transition-all ${
                       cmsMode === "visual"
-                        ? "bg-[#D32F2F] text-white shadow-sm"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-[#D32F2F] text-white "
+                        : "text-stone-600 hover:text-stone-900"
                     }`}
                   >
                     <Sparkles className="w-3.5 h-3.5" />
@@ -2622,10 +2623,10 @@ function AdminPortalContent() {
                   <button
                     type="button"
                     onClick={() => setCmsMode("forms")}
-                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-medium transition-all ${
                       cmsMode === "forms"
-                        ? "bg-[#D32F2F] text-white shadow-sm"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-[#D32F2F] text-white "
+                        : "text-stone-600 hover:text-stone-900"
                     }`}
                   >
                     <Sliders className="w-3.5 h-3.5" />
@@ -2635,10 +2636,10 @@ function AdminPortalContent() {
                   <button
                     type="button"
                     onClick={() => setCmsMode("layout")}
-                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-medium transition-all ${
                       cmsMode === "layout"
-                        ? "bg-[#D32F2F] text-white shadow-sm"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-[#D32F2F] text-white "
+                        : "text-stone-600 hover:text-stone-900"
                     }`}
                   >
                     <Layers className="w-3.5 h-3.5" />
@@ -2652,7 +2653,7 @@ function AdminPortalContent() {
                   href="/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-medium border border-stone-200 transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>ดูหน้าเว็บจริง</span>
@@ -2696,20 +2697,23 @@ function AdminPortalContent() {
           </div>
         )}
 
+        {/* TAB: DRIVER APP — jobs, GPS, seals */}
+        {activeTab === "driverOps" && <DriverOpsPanel />}
+
         {/* TAB 6: USER MANAGEMENT (ADMIN USERS) */}
         {activeTab === "users" && (
           <div className="space-y-6 animate-in fade-in duration-300">
             {/* Header / Info Banner */}
-            <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="p-6 rounded-md bg-white border border-stone-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-red-50 text-[#D32F2F] border border-red-200 flex items-center justify-center shrink-0">
+                <div className="w-12 h-12 rounded-md bg-red-50 text-[#D32F2F] border border-red-200 flex items-center justify-center shrink-0">
                   <Shield className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900">
+                  <h3 className="text-lg font-medium text-stone-900">
                     จัดการผู้ใช้งานระบบหลังบ้าน (Admin Accounts)
                   </h3>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
                     รายชื่อผู้มีสิทธิ์เข้าใช้งานระบบจัดการข้อมูล 5 August Transport รหัสผ่านถูกเข้ารหัสความปลอดภัยขั้นสูง (Scrypt)
                   </p>
                 </div>
@@ -2721,7 +2725,7 @@ function AdminPortalContent() {
                   setNewUserRole("ADMIN");
                   setIsNewUserModalOpen(true);
                 }}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D32F2F] hover:bg-red-700 text-white font-bold text-xs sm:text-sm shadow-md transition-colors shrink-0"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#D32F2F] hover:bg-red-700 text-white font-medium text-xs sm:text-sm transition-colors shrink-0"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>+ สร้างผู้ใช้งานใหม่</span>
@@ -2729,10 +2733,10 @@ function AdminPortalContent() {
             </div>
 
             {/* Users Table */}
-            <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+            <div className="rounded-md bg-white border border-stone-200 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-slate-700">
-                  <thead className="bg-slate-50 text-slate-700 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
+                <table className="w-full text-left text-sm text-stone-700">
+                  <thead className="bg-stone-50 text-stone-700 text-xs font-medium border-b border-stone-200">
                     <tr>
                       <th className="px-6 py-4">ชื่อผู้ใช้ (Username)</th>
                       <th className="px-6 py-4">ระดับสิทธิ์ (Role)</th>
@@ -2740,11 +2744,11 @@ function AdminPortalContent() {
                       <th className="px-6 py-4 text-right">การจัดการ</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-stone-100 bg-white">
                     {adminUsers.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-6 py-12 text-center text-slate-400 font-medium">
-                          <Users className="w-8 h-8 mx-auto text-slate-300 mb-2" />
+                        <td colSpan={4} className="px-6 py-12 text-center text-stone-400 font-medium">
+                          <Users className="w-8 h-8 mx-auto text-stone-300 mb-2" />
                           กำลังโหลดข้อมูลผู้ใช้ หรือยังไม่มีข้อมูล
                         </td>
                       </tr>
@@ -2752,44 +2756,44 @@ function AdminPortalContent() {
                       adminUsers.map((u) => {
                         const isSelf = u.username.toLowerCase() === currentAdminUser.toLowerCase();
                         return (
-                          <tr key={u.id} className="hover:bg-slate-50/60 transition-colors">
+                          <tr key={u.id} className="hover:bg-stone-50/60 transition-colors">
                             <td className="px-6 py-4">
                               <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center font-bold text-sm border border-slate-200">
+                                <div className="w-9 h-9 rounded-full bg-stone-100 text-stone-600 flex items-center justify-center font-medium text-sm border border-stone-200">
                                   {u.username.slice(0, 2).toUpperCase()}
                                 </div>
                                 <div>
-                                  <div className="font-bold text-slate-900 flex items-center gap-2">
+                                  <div className="font-medium text-stone-900 flex items-center gap-2">
                                     <span>{u.username}</span>
                                     {isSelf && (
-                                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
                                         บัญชีของคุณ (กำลังใช้งาน)
                                       </span>
                                     )}
                                   </div>
-                                  <span className="text-xs text-slate-400 font-mono">ID: {u.id.slice(0, 10)}...</span>
+                                  <span className="text-xs text-stone-400 font-mono">ID: {u.id.slice(0, 10)}...</span>
                                 </div>
                               </div>
                             </td>
                             <td className="px-6 py-4">
                               {u.role === "SUPERADMIN" ? (
-                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-purple-50 text-purple-800 border border-purple-200">
                                   <Shield className="w-3.5 h-3.5 text-purple-600" />
                                   <span>Super Admin</span>
                                 </span>
                               ) : u.role === "STAFF" ? (
-                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-800 border border-blue-200">
                                   <User className="w-3.5 h-3.5 text-blue-600" />
                                   <span>Staff (ปฏิบัติการ)</span>
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-red-50 text-[#D32F2F] border border-red-200">
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-red-50 text-[#D32F2F] border border-red-200">
                                   <Shield className="w-3.5 h-3.5 text-[#D32F2F]" />
                                   <span>Admin (ผู้ดูแลระบบ)</span>
                                 </span>
                               )}
                             </td>
-                            <td className="px-6 py-4 text-xs font-medium text-slate-600">
+                            <td className="px-6 py-4 text-xs font-medium text-stone-600">
                               {new Date(u.createdAt).toLocaleDateString("th-TH", {
                                 year: "numeric",
                                 month: "short",
@@ -2810,7 +2814,7 @@ function AdminPortalContent() {
                                       setConfirmPasswordInput("");
                                       setIsChangePasswordModalOpen(true);
                                     }}
-                                    className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+                                    className="px-3 py-1.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
                                     title="เปลี่ยนรหัสผ่านสำหรับบัญชีของคุณ"
                                   >
                                     <KeyRound className="w-3.5 h-3.5 text-amber-600" />
@@ -2829,7 +2833,7 @@ function AdminPortalContent() {
                                         setShowResetOtherPassword(false);
                                         setIsResetOtherModalOpen(true);
                                       }}
-                                      className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+                                      className="px-3 py-1.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
                                       title={`เปลี่ยนรหัสผ่านหรือสิทธิ์ให้ ${u.username}`}
                                     >
                                       <KeyRound className="w-3.5 h-3.5 text-blue-600" />
@@ -2838,7 +2842,7 @@ function AdminPortalContent() {
 
                                     <button
                                       onClick={() => handleDeleteAdminUser(u.id, u.username)}
-                                      className="p-1.5 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors shadow-sm inline-flex items-center gap-1 text-xs font-bold"
+                                      className="p-1.5 px-2.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors inline-flex items-center gap-1 text-xs font-medium"
                                       title={`ลบผู้ใช้ ${u.username}`}
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -2862,14 +2866,14 @@ function AdminPortalContent() {
 
       {/* MODAL 1: VIEW APPLICATION DETAILS */}
       {selectedApp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 sm:p-7 space-y-5 shadow-2xl relative my-8 max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 overflow-y-auto">
+          <div className="bg-white border border-stone-200 rounded-md max-w-lg w-full p-6 sm:p-7 space-y-5 relative my-8 max-h-[92vh] overflow-y-auto duration-200">
+            <div className="flex items-start justify-between border-b border-stone-200 pb-4">
               <div>
-                <span className="text-xs font-mono text-[#D32F2F] font-bold">
+                <span className="text-xs font-mono text-[#D32F2F] font-medium">
                   REF: {selectedApp.id.slice(0, 8).toUpperCase()}
                 </span>
-                <h3 className="text-xl font-bold text-slate-900 mt-0.5">
+                <h3 className="text-xl font-medium text-stone-900 mt-0.5">
                   {selectedApp.fullName}
                 </h3>
                 <div className="mt-2">
@@ -2878,50 +2882,50 @@ function AdminPortalContent() {
               </div>
               <button
                 onClick={() => setSelectedApp(null)}
-                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg text-lg font-bold transition-colors"
+                className="text-stone-400 hover:text-stone-700 hover:bg-stone-100 p-1.5 rounded-md text-lg font-medium transition-colors"
                 title="ปิดหน้าต่าง"
               >
                 ✕
               </button>
             </div>
 
-            <div className="space-y-4 text-xs sm:text-sm text-slate-700">
+            <div className="space-y-4 text-xs sm:text-sm text-stone-700">
               {/* Applicant Details Grid */}
-              <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="grid grid-cols-2 gap-3 p-4 rounded-md bg-stone-50 border border-stone-200">
                 <div>
-                  <span className="text-slate-500 block text-[11px] font-semibold">เบอร์โทรศัพท์:</span>
-                  <a href={`tel:${selectedApp.phone}`} className="text-slate-900 font-bold hover:text-[#D32F2F] hover:underline">
+                  <span className="text-stone-500 block text-[11px] font-normal">เบอร์โทรศัพท์:</span>
+                  <a href={`tel:${selectedApp.phone}`} className="text-stone-900 font-medium hover:text-[#D32F2F] hover:underline">
                     {selectedApp.phone}
                   </a>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[11px] font-semibold">LINE ID:</span>
-                  <span className="text-emerald-700 font-mono font-bold">
+                  <span className="text-stone-500 block text-[11px] font-normal">LINE ID:</span>
+                  <span className="text-emerald-700 font-mono font-medium">
                     {selectedApp.lineId || "ไม่มีข้อมูล"}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[11px] font-semibold">พื้นที่พักอาศัย:</span>
-                  <span className="text-slate-900 font-medium">{selectedApp.province || "ไม่ระบุ"}</span>
+                  <span className="text-stone-500 block text-[11px] font-normal">พื้นที่พักอาศัย:</span>
+                  <span className="text-stone-900 font-medium">{selectedApp.province || "ไม่ระบุ"}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[11px] font-semibold">ประสบการณ์:</span>
-                  <span className="text-amber-800 font-bold">{selectedApp.experienceYears} ปี</span>
+                  <span className="text-stone-500 block text-[11px] font-normal">ประสบการณ์:</span>
+                  <span className="text-amber-800 font-medium">{selectedApp.experienceYears} ปี</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[11px] font-semibold">ประเภทใบขับขี่:</span>
-                  <span className="text-slate-900 font-bold">{selectedApp.licenseType}</span>
+                  <span className="text-stone-500 block text-[11px] font-normal">ประเภทใบขับขี่:</span>
+                  <span className="text-stone-900 font-medium">{selectedApp.licenseType}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[11px] font-semibold">ประเภทยานพาหนะ:</span>
-                  <span className="text-[#D32F2F] font-bold">{selectedApp.vehicleType}</span>
+                  <span className="text-stone-500 block text-[11px] font-normal">ประเภทยานพาหนะ:</span>
+                  <span className="text-[#D32F2F] font-medium">{selectedApp.vehicleType}</span>
                 </div>
               </div>
 
               {/* Uploaded Document / Photo Section */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <div className="p-4 rounded-md bg-stone-50 border border-stone-200 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-stone-800">
                     <ImageIcon className="w-4 h-4 text-[#D32F2F]" />
                     <span>รูปถ่ายใบขับขี่ / บัตรประชาชนที่แนบมา:</span>
                   </div>
@@ -2930,7 +2934,7 @@ function AdminPortalContent() {
                       href={selectedApp.documentUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs font-bold text-[#D32F2F] hover:underline flex items-center gap-1"
+                      className="text-xs font-medium text-[#D32F2F] hover:underline flex items-center gap-1"
                     >
                       <span>เปิดดูภาพเต็ม</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -2940,7 +2944,7 @@ function AdminPortalContent() {
 
                 {selectedApp.documentUrl ? (
                   <div className="space-y-2">
-                    <div className="bg-white border border-slate-200 rounded-lg p-2 overflow-hidden flex items-center justify-center">
+                    <div className="bg-white border border-stone-200 rounded-md p-2 overflow-hidden flex items-center justify-center">
                       <a
                         href={selectedApp.documentUrl}
                         target="_blank"
@@ -2952,20 +2956,20 @@ function AdminPortalContent() {
                         <img
                           src={selectedApp.documentUrl}
                           alt={`เอกสารแนบของ ${selectedApp.fullName}`}
-                          className="max-h-60 w-auto object-contain mx-auto rounded transition-transform duration-200 group-hover:scale-105"
+                          className="max-h-60 w-auto object-contain mx-auto rounded transition-transform duration-200"
                         />
                       </a>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 px-1">
-                      <span className="flex items-center gap-1 text-emerald-700 font-semibold">
+                    <div className="flex items-center justify-between text-[11px] text-stone-500 px-1">
+                      <span className="flex items-center gap-1 text-emerald-700 font-normal">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                         มีเอกสารรูปภาพแนบในระบบ
                       </span>
-                      <span className="text-slate-400 font-medium">(คลิกที่รูปภาพเพื่อขยายดูขนาดเต็ม)</span>
+                      <span className="text-stone-400 font-medium">(คลิกที่รูปภาพเพื่อขยายดูขนาดเต็ม)</span>
                     </div>
                   </div>
                 ) : (
-                  <div className="py-4 px-3 rounded-lg bg-white border border-dashed border-slate-300 text-center text-xs text-slate-500 flex flex-col items-center justify-center gap-1">
+                  <div className="py-4 px-3 rounded-md bg-white border border-dashed border-stone-300 text-center text-xs text-stone-500 flex flex-col items-center justify-center gap-1">
                     <AlertTriangle className="w-4 h-4 text-amber-500" />
                     <span>ผู้สมัครไม่ได้แนบรูปถ่ายเอกสารมาในระบบ</span>
                   </div>
@@ -2973,12 +2977,12 @@ function AdminPortalContent() {
               </div>
 
               {selectedApp.status === "BANNED" && (
-                <div className="p-4 rounded-xl bg-purple-50 border border-purple-200 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-purple-900">
+                <div className="p-4 rounded-md bg-purple-50 border border-purple-200 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-medium text-purple-900">
                     <ShieldAlert className="w-4 h-4 text-purple-700" />
                     <span>บุคคลนี้อยู่ในบัญชีดำ (Blacklist Active)</span>
                   </div>
-                  <div className="text-xs text-purple-950 bg-white p-2.5 rounded-lg border border-purple-200 font-semibold">
+                  <div className="text-xs text-purple-950 bg-white p-2.5 rounded-md border border-purple-200 font-normal">
                     <strong className="text-purple-900">สาเหตุการแบน:</strong> {selectedApp.banReason || "ถูกระงับสิทธิ์โดยผู้ดูแลระบบ"}
                   </div>
                   <p className="text-[11px] text-purple-700">
@@ -2988,23 +2992,23 @@ function AdminPortalContent() {
               )}
 
               {selectedApp.assignedPartner && (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium flex items-center gap-2">
+                <div className="p-3 rounded-md bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span><strong>พันธมิตรที่ได้รับมอบหมาย:</strong> {selectedApp.assignedPartner.name}</span>
                 </div>
               )}
 
               {selectedApp.notes && (
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-slate-700 block text-[11px] mb-1 font-bold">
+                <div className="p-3.5 rounded-md bg-stone-50 border border-stone-200">
+                  <span className="text-stone-700 block text-[11px] mb-1 font-medium">
                     หมายเหตุ / บันทึกเพิ่มเติม:
                   </span>
-                  <p className="text-slate-700 text-xs leading-relaxed">{selectedApp.notes}</p>
+                  <p className="text-stone-700 text-xs leading-relaxed">{selectedApp.notes}</p>
                 </div>
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-200">
+            <div className="flex flex-wrap gap-2 pt-3 border-t border-stone-200">
               {selectedApp.status === "PENDING" && (
                 <>
                   <button
@@ -3013,7 +3017,7 @@ function AdminPortalContent() {
                       setSelectedApp(null);
                       handleQuickStatusChange(id, "APPROVED");
                     }}
-                    className="flex-1 min-w-[120px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
+                    className="flex-1 min-w-[120px] py-2.5 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs transition-colors flex items-center justify-center gap-1.5"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>อนุมัติเข้ากองรถ</span>
@@ -3024,7 +3028,7 @@ function AdminPortalContent() {
                       setSelectedApp(null);
                       setAssigningApp(app);
                     }}
-                    className="flex-1 min-w-[120px] py-2.5 px-3 rounded-xl bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
+                    className="flex-1 min-w-[120px] py-2.5 px-3 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-medium text-xs transition-colors flex items-center justify-center gap-1.5"
                   >
                     <Building2 className="w-4 h-4" />
                     <span>มอบหมายคู่ค้า</span>
@@ -3035,7 +3039,7 @@ function AdminPortalContent() {
                       setSelectedApp(null);
                       handleQuickStatusChange(id, "REJECTED");
                     }}
-                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-xs transition-colors flex items-center gap-1"
+                    className="py-2.5 px-3 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 font-medium text-xs transition-colors flex items-center gap-1"
                   >
                     <XCircle className="w-3.5 h-3.5 text-rose-600" />
                     <span>ไม่อนุมัติ</span>
@@ -3046,7 +3050,7 @@ function AdminPortalContent() {
                       setSelectedApp(null);
                       handleOpenBanModal(app);
                     }}
-                    className="py-2.5 px-3 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-bold text-xs transition-colors flex items-center gap-1"
+                    className="py-2.5 px-3 rounded-md bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-medium text-xs transition-colors flex items-center gap-1"
                   >
                     <Ban className="w-3.5 h-3.5" />
                     <span>แบน</span>
@@ -3062,7 +3066,7 @@ function AdminPortalContent() {
                       setSelectedApp(null);
                       setAssigningApp(app);
                     }}
-                    className="flex-1 min-w-[140px] py-2.5 px-3 rounded-xl bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
+                    className="flex-1 min-w-[140px] py-2.5 px-3 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-medium text-xs transition-colors flex items-center justify-center gap-1.5"
                   >
                     <Building2 className="w-4 h-4" />
                     <span>{selectedApp.assignedPartner ? "เปลี่ยนคู่ค้า" : "มอบหมายคู่ค้า"}</span>
@@ -3073,7 +3077,7 @@ function AdminPortalContent() {
                       setSelectedApp(null);
                       handleQuickStatusChange(id, "PENDING");
                     }}
-                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-xs transition-colors flex items-center gap-1"
+                    className="py-2.5 px-3 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 font-medium text-xs transition-colors flex items-center gap-1"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>ย้ายกลับรอตรวจ</span>
@@ -3084,7 +3088,7 @@ function AdminPortalContent() {
                       setSelectedApp(null);
                       handleOpenBanModal(app);
                     }}
-                    className="py-2.5 px-3 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-bold text-xs transition-colors flex items-center gap-1"
+                    className="py-2.5 px-3 rounded-md bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-medium text-xs transition-colors flex items-center gap-1"
                   >
                     <Ban className="w-3.5 h-3.5" />
                     <span>แบน</span>
@@ -3100,7 +3104,7 @@ function AdminPortalContent() {
                       setSelectedApp(null);
                       handleQuickStatusChange(id, "PENDING");
                     }}
-                    className="flex-1 py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
+                    className="flex-1 py-2.5 px-3 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-medium text-xs transition-colors flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="w-4 h-4" />
                     <span>พิจารณาใหม่ (ย้ายไปรอตรวจ)</span>
@@ -3111,7 +3115,7 @@ function AdminPortalContent() {
                       setSelectedApp(null);
                       handleOpenBanModal(app);
                     }}
-                    className="py-2.5 px-3 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-bold text-xs transition-colors flex items-center gap-1"
+                    className="py-2.5 px-3 rounded-md bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-medium text-xs transition-colors flex items-center gap-1"
                   >
                     <Ban className="w-3.5 h-3.5" />
                     <span>แบน</span>
@@ -3128,7 +3132,7 @@ function AdminPortalContent() {
                       setSelectedApp(null);
                       handleUnbanDriver(id, name);
                     }}
-                    className="flex-1 py-2.5 px-3 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
+                    className="flex-1 py-2.5 px-3 rounded-md bg-purple-700 hover:bg-purple-800 text-white font-medium text-xs transition-colors flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="w-4 h-4" />
                     <span>ปลดแบน (ย้ายกลับรอตรวจสอบ)</span>
@@ -3142,14 +3146,14 @@ function AdminPortalContent() {
                   setSelectedApp(null);
                   handleDeleteApp(id);
                 }}
-                className="px-3.5 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs transition-colors flex items-center gap-1"
+                className="px-3.5 py-2.5 rounded-md bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-medium text-xs transition-colors flex items-center gap-1"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>ลบ</span>
               </button>
               <button
                 onClick={() => setSelectedApp(null)}
-                className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors"
+                className="px-3.5 py-2.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 font-normal text-xs transition-colors"
               >
                 ปิด
               </button>
@@ -3160,21 +3164,21 @@ function AdminPortalContent() {
 
       {/* MODAL 2: ASSIGN PARTNER (DEFAULT KEX) */}
       {assigningApp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 sm:p-7 space-y-5 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-white border border-stone-200 rounded-md max-w-md w-full p-6 sm:p-7 space-y-5 relative duration-200">
+            <div className="flex items-start justify-between border-b border-stone-200 pb-3">
               <div>
-                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <h3 className="text-lg font-medium text-stone-900 flex items-center gap-2">
                   <Building2 className="w-5 h-5 text-[#D32F2F]" />
                   <span>มอบหมายคนขับให้คู่ค้าพันธมิตร</span>
                 </h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  ผู้สมัคร: <strong className="text-slate-800">{assigningApp.fullName}</strong> ({assigningApp.vehicleType})
+                <p className="text-xs text-stone-500 mt-1">
+                  ผู้สมัคร: <strong className="text-stone-800">{assigningApp.fullName}</strong> ({assigningApp.vehicleType})
                 </p>
               </div>
               <button
                 onClick={() => setAssigningApp(null)}
-                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg text-lg font-bold transition-colors"
+                className="text-stone-400 hover:text-stone-700 hover:bg-stone-100 p-1.5 rounded-md text-lg font-medium transition-colors"
               >
                 ✕
               </button>
@@ -3182,14 +3186,14 @@ function AdminPortalContent() {
 
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   เลือกคู่ค้าพันธมิตร (ค่าเริ่มต้น: KEX) *
                 </label>
                 <select
                   value={selectedPartnerId}
                   onChange={(e) => setSelectedPartnerId(e.target.value)}
                   aria-label="เลือกคู่ค้าพันธมิตร"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-semibold"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-normal"
                 >
                   {partners.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -3200,7 +3204,7 @@ function AdminPortalContent() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   บันทึกสายงาน / หมายเหตุการมอบหมาย (Notes):
                 </label>
                 <textarea
@@ -3208,12 +3212,12 @@ function AdminPortalContent() {
                   value={assignmentNotes}
                   onChange={(e) => setAssignmentNotes(e.target.value)}
                   placeholder="เช่น มอบหมายวิ่งสาย DC บางพลี หรือ ส่งพัสดุ Last-Mile ประจำสาขา..."
-                  className="w-full px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
+                  className="w-full px-3.5 py-2 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
                 />
               </div>
 
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                เมื่อกดยืนยัน สถานะของคนขับจะถูกปรับเป็น <strong className="text-slate-900">ASSIGNED (มอบหมายแล้ว)</strong> ทันที
+              <div className="p-3 rounded-md bg-stone-50 border border-stone-200 text-xs text-stone-600">
+                เมื่อกดยืนยัน สถานะของคนขับจะถูกปรับเป็น <strong className="text-stone-900">ASSIGNED (มอบหมายแล้ว)</strong> ทันที
               </div>
             </div>
 
@@ -3221,13 +3225,13 @@ function AdminPortalContent() {
               <button
                 onClick={handleConfirmAssign}
                 disabled={isPending}
-                className="flex-1 py-2.5 rounded-lg bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-bold text-sm shadow-sm transition-colors disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-medium text-sm transition-colors disabled:opacity-50"
               >
                 {isPending ? "กำลังบันทึก..." : "ยืนยันการมอบหมาย"}
               </button>
               <button
                 onClick={() => setAssigningApp(null)}
-                className="px-4 py-2.5 rounded-lg bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition-colors"
+                className="px-4 py-2.5 rounded-md bg-stone-100 text-stone-700 font-normal text-sm hover:bg-stone-200 transition-colors"
               >
                 ยกเลิก
               </button>
@@ -3238,16 +3242,16 @@ function AdminPortalContent() {
 
       {/* MODAL 3: ADD NEW PARTNER */}
       {isNewPartnerModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 sm:p-7 space-y-5 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-white border border-stone-200 rounded-md max-w-md w-full p-6 sm:p-7 space-y-5 relative duration-200">
+            <div className="flex items-start justify-between border-b border-stone-200 pb-3">
+              <h3 className="text-lg font-medium text-stone-900 flex items-center gap-2">
                 <Plus className="w-5 h-5 text-emerald-600" />
                 <span>เพิ่มคู่ค้าพันธมิตรใหม่</span>
               </h3>
               <button
                 onClick={() => setIsNewPartnerModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg text-lg font-bold transition-colors"
+                className="text-stone-400 hover:text-stone-700 hover:bg-stone-100 p-1.5 rounded-md text-lg font-medium transition-colors"
               >
                 ✕
               </button>
@@ -3255,7 +3259,7 @@ function AdminPortalContent() {
 
             <form onSubmit={handleCreatePartner} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   ชื่อบริษัท / แบรนด์พันธมิตร *
                 </label>
                 <input
@@ -3264,12 +3268,12 @@ function AdminPortalContent() {
                   placeholder="เช่น Kerry Express, Shopee Express, Lazada"
                   value={newPartnerName}
                   onChange={(e) => setNewPartnerName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-emerald-600 font-medium"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-emerald-600 font-medium"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   ชื่อผู้ประสานงาน / ฝ่ายจัดหา
                 </label>
                 <input
@@ -3277,12 +3281,12 @@ function AdminPortalContent() {
                   placeholder="เช่น ผู้จัดการฝ่ายจัดหารถร่วม"
                   value={newPartnerContact}
                   onChange={(e) => setNewPartnerContact(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-emerald-600"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   เบอร์โทรศัพท์ติดต่อ
                 </label>
                 <input
@@ -3290,7 +3294,7 @@ function AdminPortalContent() {
                   placeholder="เช่น 02-123-4567"
                   value={newPartnerPhone}
                   onChange={(e) => setNewPartnerPhone(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-emerald-600"
                 />
               </div>
 
@@ -3298,14 +3302,14 @@ function AdminPortalContent() {
                 <button
                   type="submit"
                   disabled={isPending}
-                  className="flex-1 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition-colors"
+                  className="flex-1 py-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm transition-colors"
                 >
                   {isPending ? "กำลังบันทึก..." : "บันทึกพันธมิตร"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsNewPartnerModalOpen(false)}
-                  className="px-4 py-2.5 rounded-lg bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition-colors"
+                  className="px-4 py-2.5 rounded-md bg-stone-100 text-stone-700 font-normal text-sm hover:bg-stone-200 transition-colors"
                 >
                   ยกเลิก
                 </button>
@@ -3317,15 +3321,15 @@ function AdminPortalContent() {
 
       {/* MODAL 4: ADD / EDIT MILESTONE */}
       {isMilestoneModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 sm:p-7 space-y-5 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-white border border-stone-200 rounded-md max-w-lg w-full p-6 sm:p-7 space-y-5 relative duration-200">
+            <div className="flex items-start justify-between border-b border-stone-200 pb-3">
               <div>
-                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <h3 className="text-lg font-medium text-stone-900 flex items-center gap-2">
                   <History className="w-5 h-5 text-[#D32F2F]" />
                   <span>{editingMilestone ? "แก้ไขก้าวสำคัญ (Edit Milestone)" : "เพิ่มก้าวสำคัญใหม่ (Add Milestone)"}</span>
                 </h3>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-stone-500 mt-1">
                   {editingMilestone
                     ? `แก้ไขรายละเอียดของหมุดหมายปี ${editingMilestone.year}`
                     : "เพิ่มเหตุการณ์สำคัญในเส้นทางการเติบโตของ บริษัท 5 สิงหา ทรานสปอร์ต จำกัด"}
@@ -3333,7 +3337,7 @@ function AdminPortalContent() {
               </div>
               <button
                 onClick={() => setIsMilestoneModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg text-lg font-bold transition-colors"
+                className="text-stone-400 hover:text-stone-700 hover:bg-stone-100 p-1.5 rounded-md text-lg font-medium transition-colors"
               >
                 ✕
               </button>
@@ -3342,7 +3346,7 @@ function AdminPortalContent() {
             <form onSubmit={handleSaveMilestone} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">
+                  <label className="text-xs font-medium text-stone-700">
                     ปี พ.ศ. / ค.ศ. *
                   </label>
                   <input
@@ -3351,12 +3355,12 @@ function AdminPortalContent() {
                     placeholder="เช่น 2016, 2024, หรือ ปัจจุบัน"
                     value={milestoneForm.year}
                     onChange={(e) => setMilestoneForm({ ...milestoneForm, year: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-mono font-bold"
+                    className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-mono font-medium"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">
+                  <label className="text-xs font-medium text-stone-700">
                     ป้ายกำกับสั้นๆ (Tag / Highlight)
                   </label>
                   <input
@@ -3364,13 +3368,13 @@ function AdminPortalContent() {
                     placeholder="เช่น จุดเริ่มต้น, ก้าวสำคัญ, ขยายกองรถ"
                     value={milestoneForm.tag}
                     onChange={(e) => setMilestoneForm({ ...milestoneForm, tag: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
+                    className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   หัวข้อก้าวสำคัญ (Title) *
                 </label>
                 <input
@@ -3379,12 +3383,12 @@ function AdminPortalContent() {
                   placeholder="เช่น ก่อตั้งบริษัท 5 สิงหา ทรานสปอร์ต จำกัด"
                   value={milestoneForm.title}
                   onChange={(e) => setMilestoneForm({ ...milestoneForm, title: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-semibold"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-normal"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   รายละเอียดเนื้อหา (Description) *
                 </label>
                 <textarea
@@ -3393,16 +3397,16 @@ function AdminPortalContent() {
                   placeholder="อธิบายเหตุการณ์ กองรถ หรือความสำเร็จที่เกิดขึ้นในช่วงเวลานี้..."
                   value={milestoneForm.description}
                   onChange={(e) => setMilestoneForm({ ...milestoneForm, description: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] leading-relaxed"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] leading-relaxed"
                 />
               </div>
 
-              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <div className="p-3.5 rounded-md bg-stone-50 border border-stone-200 flex items-center justify-between">
                 <div>
-                  <span className="text-xs font-bold text-slate-900 block">
+                  <span className="text-xs font-medium text-stone-900 block">
                     แสดงผลบนหน้าแรกของเว็บไซต์
                   </span>
-                  <span className="text-[11px] text-slate-500 block">
+                  <span className="text-[11px] text-stone-500 block">
                     เปิดใช้งานเพื่อให้ไทม์ไลน์นี้ปรากฏต่อผู้เข้าชมทั่วไป
                   </span>
                 </div>
@@ -3418,14 +3422,14 @@ function AdminPortalContent() {
                 <button
                   type="submit"
                   disabled={isPending}
-                  className="flex-1 py-2.5 rounded-lg bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-bold text-sm shadow-sm transition-colors disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-medium text-sm transition-colors disabled:opacity-50"
                 >
                   {isPending ? "กำลังบันทึก..." : editingMilestone ? "บันทึกการแก้ไข" : "เพิ่มก้าวสำคัญ"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsMilestoneModalOpen(false)}
-                  className="px-4 py-2.5 rounded-lg bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition-colors"
+                  className="px-4 py-2.5 rounded-md bg-stone-100 text-stone-700 font-normal text-sm hover:bg-stone-200 transition-colors"
                 >
                   ยกเลิก
                 </button>
@@ -3437,18 +3441,18 @@ function AdminPortalContent() {
 
       {/* MODAL 5: CHANGE ADMIN PASSWORD */}
       {isChangePasswordModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 sm:p-7 space-y-5 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-white border border-stone-200 rounded-md max-w-md w-full p-6 sm:p-7 space-y-5 relative duration-200">
+            <div className="flex items-center justify-between border-b border-stone-200 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-md bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center">
                   <KeyRound className="w-5 h-5 text-amber-600" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">เปลี่ยนรหัสผ่านของฉัน (Change Password)</h3>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
+                  <h3 className="text-base font-medium text-stone-900">เปลี่ยนรหัสผ่านของฉัน (Change Password)</h3>
+                  <div className="flex items-center gap-1.5 text-xs text-stone-500 mt-0.5">
                     <span>บัญชีของคุณ:</span>
-                    <span className="font-bold text-slate-900 px-2 py-0.5 rounded bg-slate-100 border border-slate-200">
+                    <span className="font-medium text-stone-900 px-2 py-0.5 rounded bg-stone-100 border border-stone-200">
                       {currentAdminUser}
                     </span>
                   </div>
@@ -3457,7 +3461,7 @@ function AdminPortalContent() {
               <button
                 type="button"
                 onClick={() => setIsChangePasswordModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg text-lg font-bold transition-colors"
+                className="text-stone-400 hover:text-stone-700 hover:bg-stone-100 p-1.5 rounded-md text-lg font-medium transition-colors"
               >
                 ✕
               </button>
@@ -3465,7 +3469,7 @@ function AdminPortalContent() {
 
             <form onSubmit={handleChangePassword} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   รหัสผ่านปัจจุบัน (Current Password) *
                 </label>
                 <div className="relative">
@@ -3475,12 +3479,12 @@ function AdminPortalContent() {
                     value={currentPasswordInput}
                     onChange={(e) => setCurrentPasswordInput(e.target.value)}
                     placeholder="กรอกรหัสผ่านเดิมของคุณ"
-                    className="w-full px-3.5 py-2.5 pr-10 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1"
                     tabIndex={-1}
                   >
                     {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -3489,7 +3493,7 @@ function AdminPortalContent() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   รหัสผ่านใหม่ (New Password) *
                 </label>
                 <div className="relative">
@@ -3498,13 +3502,13 @@ function AdminPortalContent() {
                     required
                     value={newPasswordInput}
                     onChange={(e) => setNewPasswordInput(e.target.value)}
-                    placeholder="กรอกรหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร)"
-                    className="w-full px-3.5 py-2.5 pr-10 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
+                    placeholder="กรอกรหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)"
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowNewPassword(!showNewPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1"
                     tabIndex={-1}
                   >
                     {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -3513,7 +3517,7 @@ function AdminPortalContent() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   ยืนยันรหัสผ่านใหม่ (Confirm New Password) *
                 </label>
                 <input
@@ -3522,19 +3526,19 @@ function AdminPortalContent() {
                   value={confirmPasswordInput}
                   onChange={(e) => setConfirmPasswordInput(e.target.value)}
                   placeholder="กรอกรหัสผ่านใหม่อีกครั้งเพื่อยืนยัน"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
                 />
               </div>
 
               {changePasswordError && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                <div className="p-3 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{changePasswordError}</span>
                 </div>
               )}
 
               {changePasswordSuccess && (
-                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+                <div className="p-3 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{changePasswordSuccess}</span>
                 </div>
@@ -3544,7 +3548,7 @@ function AdminPortalContent() {
                 <button
                   type="submit"
                   disabled={isChangingPassword}
-                  className="flex-1 py-2.5 rounded-lg bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-medium text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <KeyRound className="w-4 h-4" />
                   <span>{isChangingPassword ? "กำลังบันทึก..." : "ยืนยันการเปลี่ยนรหัสผ่าน"}</span>
@@ -3552,7 +3556,7 @@ function AdminPortalContent() {
                 <button
                   type="button"
                   onClick={() => setIsChangePasswordModalOpen(false)}
-                  className="px-4 py-2.5 rounded-lg bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition-colors"
+                  className="px-4 py-2.5 rounded-md bg-stone-100 text-stone-700 font-normal text-sm hover:bg-stone-200 transition-colors"
                 >
                   ยกเลิก
                 </button>
@@ -3564,18 +3568,18 @@ function AdminPortalContent() {
 
       {/* MODAL 6: BAN DRIVER & ADD TO AI BLACKLIST */}
       {isBanModalOpen && banningApp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 sm:p-7 space-y-5 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 duration-200">
+          <div className="bg-white border border-stone-200 rounded-md max-w-md w-full p-6 sm:p-7 space-y-5 relative duration-200">
+            <div className="flex items-start justify-between border-b border-stone-200 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-800 border border-purple-200 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-md bg-purple-100 text-purple-800 border border-purple-200 flex items-center justify-center">
                   <ShieldAlert className="w-5 h-5 text-purple-700" />
                 </div>
                 <div>
-                  <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-1.5">
+                  <h3 className="text-base sm:text-lg font-medium text-stone-900 flex items-center gap-1.5">
                     <span>บันทึกบัญชีดำ / แบนคนขับ</span>
                   </h3>
-                  <p className="text-xs text-purple-700 font-semibold flex items-center gap-1">
+                  <p className="text-xs text-purple-700 font-normal flex items-center gap-1">
                     <ShieldAlert className="w-3.5 h-3.5" />
                     <span>เพิ่มเข้าสู่ระบบบัญชีดำ (Blacklist Protection)</span>
                   </p>
@@ -3586,37 +3590,37 @@ function AdminPortalContent() {
                   setIsBanModalOpen(false);
                   setBanningApp(null);
                 }}
-                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg text-lg font-bold transition-colors"
+                className="text-stone-400 hover:text-stone-700 hover:bg-stone-100 p-1.5 rounded-md text-lg font-medium transition-colors"
               >
                 ✕
               </button>
             </div>
 
             {/* Driver Summary */}
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+            <div className="p-3.5 rounded-md bg-stone-50 border border-stone-200 text-xs space-y-1.5">
               <div className="flex justify-between">
-                <span className="text-slate-500 font-medium">ชื่อ-นามสกุล:</span>
-                <span className="font-extrabold text-slate-900">{banningApp.fullName}</span>
+                <span className="text-stone-500 font-medium">ชื่อ-นามสกุล:</span>
+                <span className="font-medium text-stone-900">{banningApp.fullName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 font-medium">เบอร์โทรศัพท์:</span>
-                <span className="font-bold text-slate-800">{banningApp.phone}</span>
+                <span className="text-stone-500 font-medium">เบอร์โทรศัพท์:</span>
+                <span className="font-medium text-stone-800">{banningApp.phone}</span>
               </div>
               {banningApp.lineId && (
                 <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">LINE ID:</span>
-                  <span className="font-mono font-bold text-emerald-700">{banningApp.lineId}</span>
+                  <span className="text-stone-500 font-medium">LINE ID:</span>
+                  <span className="font-mono font-medium text-emerald-700">{banningApp.lineId}</span>
                 </div>
               )}
               <div className="flex justify-between">
-                <span className="text-slate-500 font-medium">ประเภทยานพาหนะ:</span>
-                <span className="font-bold text-[#D32F2F]">{banningApp.vehicleType}</span>
+                <span className="text-stone-500 font-medium">ประเภทยานพาหนะ:</span>
+                <span className="font-medium text-[#D32F2F]">{banningApp.vehicleType}</span>
               </div>
             </div>
 
             {/* Security Warning notice */}
-            <div className="p-3.5 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-900 space-y-1">
-              <span className="font-bold block flex items-center gap-1.5 text-purple-950">
+            <div className="p-3.5 rounded-md bg-purple-50 border border-purple-200 text-xs text-purple-900 space-y-1">
+              <span className="font-medium block flex items-center gap-1.5 text-purple-950">
                 <Shield className="w-3.5 h-3.5 text-purple-700" />
                 การทำงานของระบบตรวจสอบอัตโนมัติ:
               </span>
@@ -3628,7 +3632,7 @@ function AdminPortalContent() {
             {/* Ban Reason Form */}
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   เลือกสาเหตุการแบน / ความผิด:
                 </label>
                 <select
@@ -3641,7 +3645,7 @@ function AdminPortalContent() {
                       setBanReasonInput("");
                     }
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-purple-600 font-medium"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-purple-600 font-medium"
                 >
                   <option value="ทุจริตสินค้า / ละทิ้งงานระหว่างจัดส่ง">ทุจริตสินค้า / ละทิ้งงานระหว่างจัดส่ง</option>
                   <option value="ฝ่าฝืนกฎความปลอดภัยร้ายแรง / มีสารเสพติด">ฝ่าฝืนกฎความปลอดภัยร้ายแรง / มีสารเสพติด</option>
@@ -3653,7 +3657,7 @@ function AdminPortalContent() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   รายละเอียดเหตุผล / บันทึกประวัติ (Incident Notes): *
                 </label>
                 <textarea
@@ -3661,7 +3665,7 @@ function AdminPortalContent() {
                   value={banReasonInput}
                   onChange={(e) => setBanReasonInput(e.target.value)}
                   placeholder="ระบุเหตุการณ์ วันที่ หรือหลักฐาน เพื่อให้ฝ่ายบริหารตรวจสอบ..."
-                  className="w-full px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-purple-600 leading-relaxed"
+                  className="w-full px-3.5 py-2 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-purple-600 leading-relaxed"
                 />
               </div>
             </div>
@@ -3671,7 +3675,7 @@ function AdminPortalContent() {
               <button
                 onClick={handleConfirmBan}
                 disabled={isPending || !banReasonInput.trim()}
-                className="flex-1 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-md bg-purple-700 hover:bg-purple-800 text-white font-medium text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
                 <ShieldAlert className="w-4 h-4" />
                 <span>{isPending ? "กำลังบันทึก..." : "ยืนยันการแบนและบันทึกบัญชีดำ"}</span>
@@ -3681,7 +3685,7 @@ function AdminPortalContent() {
                   setIsBanModalOpen(false);
                   setBanningApp(null);
                 }}
-                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors"
+                className="px-4 py-2.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 font-normal text-xs transition-colors"
               >
                 ยกเลิก
               </button>
@@ -3692,25 +3696,25 @@ function AdminPortalContent() {
 
       {/* MODAL 7: CREATE ADMIN USER */}
       {isNewUserModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 sm:p-7 space-y-5 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 duration-200">
+          <div className="bg-white border border-stone-200 rounded-md max-w-md w-full p-6 sm:p-7 space-y-5 relative duration-200">
+            <div className="flex items-start justify-between border-b border-stone-200 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-red-50 text-[#D32F2F] border border-red-200 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-md bg-red-50 text-[#D32F2F] border border-red-200 flex items-center justify-center">
                   <UserPlus className="w-5 h-5 text-[#D32F2F]" />
                 </div>
                 <div>
-                  <h3 className="text-base sm:text-lg font-bold text-slate-900">
+                  <h3 className="text-base sm:text-lg font-medium text-stone-900">
                     เพิ่มผู้ใช้งานใหม่ (Create User)
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-stone-500">
                     กำหนดบัญชีเพื่อเข้าใช้งานระบบ Admin
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setIsNewUserModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg text-lg font-bold transition-colors"
+                className="text-stone-400 hover:text-stone-700 hover:bg-stone-100 p-1.5 rounded-md text-lg font-medium transition-colors"
               >
                 ✕
               </button>
@@ -3718,7 +3722,7 @@ function AdminPortalContent() {
 
             <form onSubmit={handleCreateAdminUser} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   ชื่อผู้ใช้ (Username) *
                 </label>
                 <input
@@ -3727,13 +3731,13 @@ function AdminPortalContent() {
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
                   placeholder="เช่น admin2, officer1"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-medium"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-medium"
                 />
-                <p className="text-[11px] text-slate-400">อย่างน้อย 3 ตัวอักษร (ภาษาอังกฤษหรือตัวเลข)</p>
+                <p className="text-[11px] text-stone-400">อย่างน้อย 3 ตัวอักษร (ภาษาอังกฤษหรือตัวเลข)</p>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   รหัสผ่าน (Password) *
                 </label>
                 <input
@@ -3741,20 +3745,20 @@ function AdminPortalContent() {
                   required
                   value={newUserPassword}
                   onChange={(e) => setNewUserPassword(e.target.value)}
-                  placeholder="กำหนดรหัสผ่าน (อย่างน้อย 6 ตัวอักษร)"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-medium"
+                  placeholder="กำหนดรหัสผ่าน (อย่างน้อย 8 ตัวอักษร)"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-medium"
                 />
-                <p className="text-[11px] text-slate-400">รหัสผ่านจะถูกเข้ารหัสความปลอดภัยสูงทันที</p>
+                <p className="text-[11px] text-stone-400">รหัสผ่านจะถูกเข้ารหัสความปลอดภัยสูงทันที</p>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   ระดับสิทธิ์การใช้งาน (Role) *
                 </label>
                 <select
                   value={newUserRole}
                   onChange={(e) => setNewUserRole(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-medium"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-medium"
                 >
                   <option value="ADMIN">ADMIN (ผู้ดูแลระบบ - จัดการข้อมูลและใบสมัคร)</option>
                   <option value="SUPERADMIN">SUPERADMIN (ผู้ดูแลระบบระดับสูง - สิทธิ์เต็ม)</option>
@@ -3766,7 +3770,7 @@ function AdminPortalContent() {
                 <button
                   type="submit"
                   disabled={isCreatingUser || !newUsername.trim() || !newUserPassword.trim()}
-                  className="flex-1 py-2.5 rounded-xl bg-[#D32F2F] hover:bg-red-700 text-white font-bold text-xs sm:text-sm shadow-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-md bg-[#D32F2F] hover:bg-red-700 text-white font-medium text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   <UserPlus className="w-4 h-4" />
                   <span>{isCreatingUser ? "กำลังสร้างบัญชี..." : "ยืนยันสร้างผู้ใช้"}</span>
@@ -3774,7 +3778,7 @@ function AdminPortalContent() {
                 <button
                   type="button"
                   onClick={() => setIsNewUserModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors"
+                  className="px-4 py-2.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 font-normal text-xs transition-colors"
                 >
                   ยกเลิก
                 </button>
@@ -3786,18 +3790,18 @@ function AdminPortalContent() {
 
       {/* MODAL: RESET OTHER USER'S PASSWORD BY ADMIN */}
       {isResetOtherModalOpen && targetResetUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 sm:p-7 space-y-5 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 duration-200">
+          <div className="bg-white border border-stone-200 rounded-md max-w-md w-full p-6 sm:p-7 space-y-5 relative duration-200">
+            <div className="flex items-center justify-between border-b border-stone-200 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-md bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center">
                   <KeyRound className="w-5 h-5 text-blue-600" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">เปลี่ยนรหัสผ่านของผู้ใช้ (Admin Override)</h3>
-                  <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                  <h3 className="text-base font-medium text-stone-900">เปลี่ยนรหัสผ่านของผู้ใช้ (Admin Override)</h3>
+                  <div className="flex items-center gap-2 text-xs text-stone-500 mt-0.5">
                     <span>ผู้ใช้งานเป้าหมาย:</span>
-                    <span className="font-bold text-slate-900 px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700">
+                    <span className="font-medium text-stone-900 px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700">
                       {targetResetUser.username}
                     </span>
                   </div>
@@ -3806,16 +3810,16 @@ function AdminPortalContent() {
               <button
                 type="button"
                 onClick={() => setIsResetOtherModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg text-lg font-bold transition-colors"
+                className="text-stone-400 hover:text-stone-700 hover:bg-stone-100 p-1.5 rounded-md text-lg font-medium transition-colors"
               >
                 ✕
               </button>
             </div>
 
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs flex items-start gap-2.5">
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-md text-amber-800 text-xs flex items-start gap-2.5">
               <Shield className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold">สิทธิ์ผู้ดูแลระบบ (Admin Privileges):</span>
+                <span className="font-medium">สิทธิ์ผู้ดูแลระบบ (Admin Privileges):</span>
                 <p className="mt-0.5 text-amber-700">
                   คุณสามารถตั้งรหัสผ่านใหม่ให้ผู้ใช้ <strong>{targetResetUser.username}</strong> ได้ทันที โดยไม่ต้องใช้รหัสผ่านเดิมของผู้ใช้
                 </p>
@@ -3824,13 +3828,13 @@ function AdminPortalContent() {
 
             <form onSubmit={handleResetOtherUserPassword} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   ระดับสิทธิ์ (Role)
                 </label>
                 <select
                   value={resetOtherRoleInput}
                   onChange={(e) => setResetOtherRoleInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
                 >
                   <option value="ADMIN">ADMIN (ผู้ดูแลระบบ)</option>
                   {currentAdminRole === "SUPERADMIN" && (
@@ -3841,7 +3845,7 @@ function AdminPortalContent() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   รหัสผ่านใหม่ (New Password) *
                 </label>
                 <div className="relative">
@@ -3850,13 +3854,13 @@ function AdminPortalContent() {
                     required
                     value={resetOtherPasswordInput}
                     onChange={(e) => setResetOtherPasswordInput(e.target.value)}
-                    placeholder="กรอกรหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร)"
-                    className="w-full px-3.5 py-2.5 pr-10 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
+                    placeholder="กรอกรหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)"
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowResetOtherPassword(!showResetOtherPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1"
                     tabIndex={-1}
                   >
                     {showResetOtherPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -3865,7 +3869,7 @@ function AdminPortalContent() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">
+                <label className="text-xs font-medium text-stone-700">
                   ยืนยันรหัสผ่านใหม่ (Confirm Password) *
                 </label>
                 <input
@@ -3874,19 +3878,19 @@ function AdminPortalContent() {
                   value={resetOtherConfirmInput}
                   onChange={(e) => setResetOtherConfirmInput(e.target.value)}
                   placeholder="กรอกรหัสผ่านใหม่อีกครั้งเพื่อยืนยัน"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
+                  className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F]"
                 />
               </div>
 
               {resetOtherError && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                <div className="p-3 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{resetOtherError}</span>
                 </div>
               )}
 
               {resetOtherSuccess && (
-                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+                <div className="p-3 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{resetOtherSuccess}</span>
                 </div>
@@ -3896,7 +3900,7 @@ function AdminPortalContent() {
                 <button
                   type="submit"
                   disabled={isResettingOtherPassword}
-                  className="flex-1 py-2.5 rounded-lg bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-md bg-[#D32F2F] hover:bg-[#B71C1C] text-white font-medium text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {isResettingOtherPassword ? (
                     <>
@@ -3913,7 +3917,7 @@ function AdminPortalContent() {
                 <button
                   type="button"
                   onClick={() => setIsResetOtherModalOpen(false)}
-                  className="px-4 py-2.5 rounded-lg bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition-colors"
+                  className="px-4 py-2.5 rounded-md bg-stone-100 text-stone-700 font-normal text-sm hover:bg-stone-200 transition-colors"
                 >
                   ยกเลิก
                 </button>
