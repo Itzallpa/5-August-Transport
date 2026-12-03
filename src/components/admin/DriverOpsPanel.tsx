@@ -17,7 +17,7 @@ import {
   type JobRow,
   type PositionRow,
 } from "@/app/actions/driver-ops-actions";
-import FleetMap from "@/components/admin/FleetMap";
+import FleetMap, { vehicleState } from "@/components/admin/FleetMap";
 
 const STATUS_TH: Record<string, { label: string; cls: string }> = {
   assigned: { label: "รอเริ่ม", cls: "bg-stone-100 text-stone-700 border-stone-200" },
@@ -244,7 +244,7 @@ export default function DriverOpsPanel() {
               </thead>
               <tbody>
                 {positions.map((p) => {
-                  const stale = now - p.timestamp > 10 * 60 * 1000;
+                  const st = vehicleState(p, now);
                   const sel = selectedDriver === p.driverId;
                   return (
                     <tr
@@ -254,15 +254,16 @@ export default function DriverOpsPanel() {
                     >
                       <td className="py-2 pr-3">
                         <span className="inline-flex items-center gap-2 text-stone-900">
-                          <span className={`w-2.5 h-2.5 rounded-full ${stale ? "bg-stone-400" : "bg-[#D32F2F]"}`} />
+                          <span className={`w-2.5 h-2.5 rounded-full ${st === "live" ? "bg-[#D32F2F]" : st === "lost" ? "bg-amber-600" : "bg-stone-300"}`} />
                           {p.code} {p.name}
+                          {st !== "live" && <span className="text-xs text-stone-500">{st === "off" ? "· ปิดระบบ" : "· ขาดสัญญาณ"}</span>}
                         </span>
                         <div className="text-xs text-stone-500 pl-[18px]">{p.plateNumber || ""}</div>
                       </td>
                       <td className="pr-3 text-xs">{p.jobNo || "-"}</td>
                       <td className="pr-3">{p.speed !== null ? `${Math.round(p.speed)} กม./ชม.` : "-"}</td>
                       <td className="pr-3">{p.battery !== null ? `${p.battery}%` : "-"}</td>
-                      <td className={`pr-3 ${stale ? "text-amber-700" : "text-stone-600"}`}>{ago(p.timestamp, now)}</td>
+                      <td className={`pr-3 ${st === "lost" ? "text-amber-700" : "text-stone-600"}`}>{ago(p.timestamp, now)}</td>
                       <td className="text-right">
                         <a href={gmaps(p.lat, p.lng)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-xs text-stone-500 hover:text-[#D32F2F] underline-offset-2 hover:underline">
                           Google Maps

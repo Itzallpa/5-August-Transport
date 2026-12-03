@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minimize2, LocateFixed, Loader2, Route } from "lucide-react";
 import { recentTrailsAction, type PositionRow, type TrailRow } from "@/app/actions/driver-ops-actions";
 
@@ -44,6 +44,14 @@ const TRAIL_OPTIONS = [0, 2, 6, 12, 24] as const; // hours; 0 = off
 
 const LIVE_MS = 10 * 60 * 1000; // older than this = vehicle shown as "no recent signal"
 
+export type VehicleState = "live" | "lost" | "off";
+/** live = on a job and reporting; lost = on a job but silent > 10 min (check on it); off = no job in progress, app switched off. */
+export function vehicleState(p: PositionRow, now: number): VehicleState {
+  if (!p.onDuty) return "off";
+  return now - p.timestamp <= LIVE_MS ? "live" : "lost";
+}
+const STATE_COLOR: Record<VehicleState, string> = { live: "#D32F2F", lost: "#d97706", off: "#a8a29e" };
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 function ago(ms: number, now: number) {
@@ -57,9 +65,10 @@ const TRUCK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20
   <path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/>
   <circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>`;
 
-function markerHtml(p: PositionRow, live: boolean, selected: boolean) {
-  const color = live ? "#D32F2F" : "#78716c";
-  const label = esc(p.plateNumber || p.code);
+function markerHtml(p: PositionRow, state: VehicleState, selected: boolean) {
+  const live = state === "live";
+  const color = STATE_COLOR[state];
+  const label = esc(p.plateNumber || p.code) + (state === "off" ? " · ปิดระบบ" : state === "lost" ? " · ขาดสัญญาณ" : "");
   // Heading arrow only while actually moving; a parked GPS reports a random bearing.
   const moving = live && p.bearing !== null && (p.speed ?? 0) >= 3;
   const arrow = moving
@@ -69,7 +78,7 @@ function markerHtml(p: PositionRow, live: boolean, selected: boolean) {
        </div>`
     : "";
   return `
-    <div style="display:flex;align-items:center;gap:6px;transform:translate(-18px,-18px);white-space:nowrap">
+    <div style="display:flex;align-items:center;gap:6px;transform:translate(-18px,-18px);white-space:nowrap;opacity:${state === "off" && !selected ? 0.75 : 1}">
       <div style="position:relative;width:36px;height:36px;flex:none">
         ${arrow}
         <div style="position:absolute;inset:0;border-radius:50%;background:${color};border:3px solid #fff;display:flex;
@@ -91,14 +100,15 @@ function popupHtml(p: PositionRow, now: number, trail: "shown" | "hidden" | "non
       ${p.plateNumber ? `<div style="color:#78716c">ทะเบียน ${esc(p.plateNumber)}</div>` : ""}
       <div>งาน: ${esc(p.jobNo || "-")}</div>
       <div>ความเร็ว: ${p.speed !== null ? Math.round(p.speed) + " กม./ชม." : "-"} · แบต ${p.battery !== null ? p.battery + "%" : "-"}</div>
-      <div style="color:${now - p.timestamp > LIVE_MS ? "#b45309" : "#57534e"}">อัปเดต ${ago(p.timestamp, now)}</div>
+      ${p.onDuty ? "" : `<div style="color:#78716c">ปิดระบบแล้ว (ไม่มีงานที่กำลังวิ่ง) · ตำแหน่งสุดท้าย</div>`}
+      <div style="color:${p.onDuty && now - p.timestamp > LIVE_MS ? "#b45309" : "#57534e"}">อัปเดต ${ago(p.timestamp, now)}</div>
       ${trail === "none" ? "" : `<div style="color:#2563eb">${trail === "shown" ? "แตะรถเพื่อซ่อนเส้นทาง" : "แตะรถเพื่อแสดงเส้นทาง"}</div>`}
       <a href="${gmaps}" target="_blank" rel="noreferrer" style="color:#D32F2F">เปิดใน Google Maps</a>
     </div>`;
 }
 
 export default function FleetMap({
-  positions,
+  positions: allPositions,
   now,
   selectedId,
   onSelect,
@@ -108,6 +118,12 @@ export default function FleetMap({
   selectedId: string | null;
   onSelect: (driverId: string) => void;
 }) {
+  // Vehicles whose driver has finished work are hidden by default, but can be shown (e.g. while waiting for the next job).
+  const [showOff, setShowOff] = useState(false);
+  const positions = useMemo(
+    () => allPositions.filter((p) => showOff || p.onDuty || p.driverId === selectedId),
+    [allPositions, showOff, selectedId]
+  );
   const box = useRef<HTMLDivElement>(null);
   const L = useRef<LeafletNS>(null);
   const map = useRef<LeafletNS>(null);
@@ -175,8 +191,9 @@ export default function FleetMap({
     const seen = new Set<string>();
     for (const p of positions) {
       seen.add(p.driverId);
-      const live = now - p.timestamp <= LIVE_MS;
-      const icon = leaflet.divIcon({ className: "", html: markerHtml(p, live, p.driverId === selectedId), iconSize: [0, 0] });
+      const state = vehicleState(p, now);
+      const live = state === "live";
+      const icon = leaflet.divIcon({ className: "", html: markerHtml(p, state, p.driverId === selectedId), iconSize: [0, 0] });
       let m = markers.current.get(p.driverId);
       if (!m) {
         m = leaflet.marker([p.lat, p.lng], { icon }).addTo(map.current);
@@ -188,7 +205,7 @@ export default function FleetMap({
       } else {
         m.setLatLng([p.lat, p.lng]).setIcon(icon);
       }
-      m.setZIndexOffset(p.driverId === selectedId ? 1000 : live ? 500 : 0);
+      m.setZIndexOffset(p.driverId === selectedId ? 1000 : live ? 500 : state === "lost" ? 300 : 0);
       const hasTrail = trailHours > 0 && trails.some((t) => t.driverId === p.driverId);
       const html = popupHtml(p, now, !hasTrail ? "none" : hiddenTrails.has(p.driverId) ? "hidden" : "shown");
       if (m.getPopup()) m.setPopupContent(html);
@@ -278,13 +295,18 @@ export default function FleetMap({
     }
   }, [ready, trails, positions, selectedId, trailHours, hiddenTrails, toggleTrail]);
 
-  const live = positions.filter((p) => now - p.timestamp <= LIVE_MS).length;
+  const count = (st: VehicleState) => allPositions.filter((p) => vehicleState(p, now) === st).length;
+  const offCount = count("off");
 
   return (
     <div className={full ? "fixed inset-0 z-50 bg-white p-3 flex flex-col gap-2" : "space-y-2"}>
       <div className="flex flex-wrap items-center gap-3 text-xs text-stone-600">
-        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#D32F2F]" /> ส่งสัญญาณใน 10 นาที ({live})</span>
-        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-stone-500" /> ขาดสัญญาณ ({positions.length - live})</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#D32F2F]" /> วิ่งงาน ส่งสัญญาณอยู่ ({count("live")})</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-600" /> วิ่งงานแต่ขาดสัญญาณ &gt;10 นาที ({count("lost")})</span>
+        <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+          <input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} className="accent-stone-500" />
+          <span className="w-2.5 h-2.5 rounded-full bg-stone-400" /> แสดงรถที่ปิดระบบ/รองาน ({offCount})
+        </label>
         <span className="ml-auto flex flex-wrap gap-2">
           <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-300">
             <Route className="w-3.5 h-3.5" /> เส้นทาง

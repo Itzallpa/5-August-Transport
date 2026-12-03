@@ -273,6 +273,8 @@ export type PositionRow = {
   battery: number | null;
   timestamp: number;
   jobNo: string | null;
+  /** Driver has a job in progress (started/arrived) = tracking should be on. false = finished work, app off. */
+  onDuty: boolean;
 };
 
 /** Latest known position of every active driver. */
@@ -289,6 +291,7 @@ export async function latestPositionsAction(): Promise<Result<PositionRow[]>> {
       include: { job: { select: { jobNo: true } } },
     });
     if (!p) continue;
+    const open = await prisma.job.count({ where: { driverId: d.id, status: { in: ["started", "arrived"] } } });
     rows.push({
       driverId: d.id,
       code: d.code,
@@ -301,6 +304,7 @@ export async function latestPositionsAction(): Promise<Result<PositionRow[]>> {
       battery: p.battery,
       timestamp: Number(p.timestamp),
       jobNo: p.job?.jobNo ?? null,
+      onDuty: open > 0,
     });
   }
   rows.sort((a, b) => b.timestamp - a.timestamp);
