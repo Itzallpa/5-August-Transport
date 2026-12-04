@@ -167,6 +167,22 @@ export async function setDriverActiveAction(driverId: string, isActive: boolean)
 }
 
 /** Changing the password also invalidates every token the driver's phones hold. */
+/** Delete a driver account. Only when it has no jobs; otherwise disable it so job history stays intact. */
+export async function deleteDriverAction(driverId: string): Promise<Result> {
+  const denied = await guard();
+  if (denied) return denied;
+  const jobs = await prisma.job.count({ where: { driverId } });
+  if (jobs > 0) {
+    return { success: false, error: `คนขับคนนี้มีประวัติงาน ${jobs} งาน ลบไม่ได้เพื่อเก็บข้อมูลไว้ ให้ใช้ "ปิดใช้" แทน` };
+  }
+  try {
+    await prisma.driver.delete({ where: { id: driverId } });
+    return { success: true, data: undefined };
+  } catch {
+    return { success: false, error: "ลบไม่สำเร็จ (มีข้อมูลที่ผูกอยู่) ให้ใช้ \"ปิดใช้\" แทน" };
+  }
+}
+
 export async function resetDriverPasswordAction(driverId: string, password: string): Promise<Result> {
   const denied = await guard();
   if (denied) return denied;

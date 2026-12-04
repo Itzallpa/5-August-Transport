@@ -5,6 +5,8 @@ import {
   createDriverAction,
   listDriversAction,
   setDriverActiveAction,
+  resetDriverPasswordAction,
+  deleteDriverAction,
   type DriverRow,
 } from "@/app/actions/driver-ops-actions";
 
@@ -2933,12 +2935,13 @@ function AdminPortalContent() {
                       <th className="px-6 py-3">เบอร์โทร</th>
                       <th className="px-6 py-3">ทะเบียนรถ</th>
                       <th className="px-6 py-3">เข้าแอปล่าสุด</th>
-                      <th className="px-6 py-3 text-right">สถานะ</th>
+                      <th className="px-6 py-3">สถานะ</th>
+                      <th className="px-6 py-3 text-right">การจัดการ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100">
                     {driverAccounts.length === 0 ? (
-                      <tr><td colSpan={6} className="px-6 py-8 text-center text-stone-400">ยังไม่มีบัญชีคนขับ</td></tr>
+                      <tr><td colSpan={7} className="px-6 py-8 text-center text-stone-400">ยังไม่มีบัญชีคนขับ</td></tr>
                     ) : (
                       driverAccounts.map((d) => (
                         <tr key={d.id} className={d.isActive ? "" : "opacity-50"}>
@@ -2947,7 +2950,7 @@ function AdminPortalContent() {
                           <td className="px-6 py-3">{d.phone}</td>
                           <td className="px-6 py-3">{d.plateNumber || "-"}</td>
                           <td className="px-6 py-3 text-xs text-stone-500">{d.lastLoginAt ? new Date(d.lastLoginAt).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "ยังไม่เคย"}</td>
-                          <td className="px-6 py-3 text-right">
+                          <td className="px-6 py-3">
                             <button
                               onClick={async () => {
                                 const ok = await Swal.fire({
@@ -2966,6 +2969,53 @@ function AdminPortalContent() {
                               className={`px-2.5 py-1 rounded-md text-xs font-medium border ${d.isActive ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-stone-300 bg-stone-100 text-stone-600"}`}
                             >
                               {d.isActive ? "ใช้งาน" : "ปิดใช้"}
+                            </button>
+                          </td>
+                          <td className="px-6 py-3 text-right whitespace-nowrap">
+                            <button
+                              onClick={async () => {
+                                const r = await Swal.fire({
+                                  title: `ตั้งรหัสผ่านใหม่ให้ ${d.code}`,
+                                  text: d.name,
+                                  input: "password",
+                                  inputPlaceholder: "รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)",
+                                  inputAttributes: { autocomplete: "new-password", minlength: "8" },
+                                  showCancelButton: true,
+                                  confirmButtonColor: "#D32F2F",
+                                  confirmButtonText: "บันทึก",
+                                  cancelButtonText: "ยกเลิก",
+                                  inputValidator: (v) => (!v || v.length < 8 ? "รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร" : undefined),
+                                });
+                                if (!r.isConfirmed) return;
+                                const res = await resetDriverPasswordAction(d.id, String(r.value));
+                                if (res.success) Swal.fire({ icon: "success", title: "เปลี่ยนรหัสผ่านแล้ว", text: `แจ้ง ${d.name} ให้ใช้รหัสใหม่ตอนเข้าแอปครั้งถัดไป`, confirmButtonColor: "#D32F2F" });
+                                else Swal.fire({ icon: "error", title: "เปลี่ยนไม่สำเร็จ", text: res.error, confirmButtonColor: "#D32F2F" });
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" /> เปลี่ยนรหัสผ่าน
+                            </button>
+                            <button
+                              onClick={async () => {
+                                const ok = await Swal.fire({
+                                  icon: "warning",
+                                  title: `ลบบัญชี ${d.code}?`,
+                                  text: `${d.name} จะเข้าแอปไม่ได้อีก (ลบได้เฉพาะคนขับที่ยังไม่มีงาน)`,
+                                  showCancelButton: true,
+                                  confirmButtonColor: "#D32F2F",
+                                  confirmButtonText: "ลบ",
+                                  cancelButtonText: "ยกเลิก",
+                                });
+                                if (!ok.isConfirmed) return;
+                                const res = await deleteDriverAction(d.id);
+                                if (!res.success) return Swal.fire({ icon: "error", title: "ลบไม่ได้", text: res.error, confirmButtonColor: "#D32F2F" });
+                                await loadDriverAccounts();
+                                setDriverOpsKey((k) => k + 1);
+                              }}
+                              className="ml-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                              aria-label={`ลบ ${d.code}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> ลบ
                             </button>
                           </td>
                         </tr>
