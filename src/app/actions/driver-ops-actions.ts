@@ -27,7 +27,22 @@ export type DriverRow = {
   vehicleType: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
+  position: string | null;
+  startDate: string | null; // YYYY-MM-DD
+  licenseType: string | null;
+  licenseNumber: string | null;
+  licenseExpiry: string | null; // YYYY-MM-DD
+  emergencyContact: string | null;
 };
+
+const ymd = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+function parseYmd(v: string | undefined | null): Date | null | "invalid" {
+  const s = (v || "").trim();
+  if (!s) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return "invalid";
+  const d = new Date(`${s}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? "invalid" : d;
+}
 
 export async function listDriversAction(): Promise<Result<DriverRow[]>> {
   const denied = await guard();
@@ -44,6 +59,12 @@ export async function listDriversAction(): Promise<Result<DriverRow[]>> {
       vehicleType: d.vehicleType,
       isActive: d.isActive,
       lastLoginAt: d.lastLoginAt?.toISOString() ?? null,
+      position: d.position,
+      startDate: ymd(d.startDate),
+      licenseType: d.licenseType,
+      licenseNumber: d.licenseNumber,
+      licenseExpiry: ymd(d.licenseExpiry),
+      emergencyContact: d.emergencyContact,
     })),
   };
 }
@@ -82,6 +103,57 @@ export async function createDriverAction(input: {
     return { success: true, data: undefined };
   } catch (e) {
     return { success: false, error: uniqueError(e, "รหัสคนขับหรือเบอร์โทรนี้มีอยู่แล้ว") ?? "บันทึกไม่สำเร็จ" };
+  }
+}
+
+export type DriverProfileInput = {
+  name: string;
+  phone: string;
+  plateNumber?: string;
+  vehicleType?: string;
+  position?: string;
+  startDate?: string;
+  licenseType?: string;
+  licenseNumber?: string;
+  licenseExpiry?: string;
+  emergencyContact?: string;
+};
+
+/** Edit a driver's details and the profile shown in the app (start date → length of service, licence, ...). */
+export async function updateDriverProfileAction(driverId: string, input: DriverProfileInput): Promise<Result> {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const name = input.name.trim();
+  const phone = input.phone.replace(/\D/g, "");
+  if (!name) return { success: false, error: "กรุณากรอกชื่อคนขับ" };
+  if (!/^0\d{8,9}$/.test(phone)) return { success: false, error: "เบอร์โทรไม่ถูกต้อง" };
+  const startDate = parseYmd(input.startDate);
+  const licenseExpiry = parseYmd(input.licenseExpiry);
+  if (startDate === "invalid") return { success: false, error: "วันเริ่มงานไม่ถูกต้อง" };
+  if (licenseExpiry === "invalid") return { success: false, error: "วันหมดอายุใบขับขี่ไม่ถูกต้อง" };
+  if (startDate && startDate.getTime() > Date.now()) return { success: false, error: "วันเริ่มงานต้องไม่เกินวันนี้" };
+
+  const opt = (v?: string) => v?.trim() || null;
+  try {
+    await prisma.driver.update({
+      where: { id: driverId },
+      data: {
+        name,
+        phone,
+        plateNumber: opt(input.plateNumber),
+        vehicleType: opt(input.vehicleType),
+        position: opt(input.position),
+        startDate,
+        licenseType: opt(input.licenseType),
+        licenseNumber: opt(input.licenseNumber),
+        licenseExpiry,
+        emergencyContact: opt(input.emergencyContact),
+      },
+    });
+    return { success: true, data: undefined };
+  } catch (e) {
+    return { success: false, error: uniqueError(e, "เบอร์โทรนี้มีคนขับคนอื่นใช้แล้ว") ?? "บันทึกไม่สำเร็จ" };
   }
 }
 

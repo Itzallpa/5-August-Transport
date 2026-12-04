@@ -172,6 +172,13 @@ model Driver {
   passwordHash String
   plateNumber  String?
   vehicleType  String?
+  // Profile shown in the driver app ("ข้อมูลของฉัน"); entered by admin.
+  startDate        DateTime? // first day of work (date only, stored at 00:00 UTC)
+  position         String?
+  licenseType      String? // e.g. ท.2, ท.3
+  licenseNumber    String?
+  licenseExpiry    DateTime? // date only
+  emergencyContact String?
   deviceId     String? // last device that logged in
   isActive     Boolean          @default(true)
   lastLoginAt  DateTime?

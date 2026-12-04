@@ -2,11 +2,12 @@
 
 import Swal from "sweetalert2";
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Plus, MapPin, Truck, User, Ban, CheckCircle2, KeyRound, Route, XCircle, Loader2 } from "lucide-react";
+import { RefreshCw, Plus, MapPin, Truck, User, Ban, CheckCircle2, KeyRound, Route, XCircle, Loader2, Pencil } from "lucide-react";
 import {
   listDriversAction,
   createDriverAction,
   setDriverActiveAction,
+  updateDriverProfileAction,
   resetDriverPasswordAction,
   listJobsAction,
   createJobAction,
@@ -43,6 +44,30 @@ const fetchAll = (statusFilter: string) =>
     latestPositionsAction(),
   ]);
 
+/** Length of service from a YYYY-MM-DD start date, in Thai: "2 ปี 3 เดือน 5 วัน". */
+export function tenure(start: string | null, now = new Date()): string {
+  if (!start) return "-";
+  const [y, m, d] = start.split("-").map(Number);
+  const th = new Date(now.getTime() + 7 * 3600 * 1000); // today in Thailand
+  let years = th.getUTCFullYear() - y;
+  let months = th.getUTCMonth() + 1 - m;
+  let days = th.getUTCDate() - d;
+  if (days < 0) {
+    months -= 1;
+    days += new Date(Date.UTC(th.getUTCFullYear(), th.getUTCMonth(), 0)).getUTCDate(); // days in previous month
+  }
+  if (months < 0) {
+    years -= 1;
+    months += 12;
+  }
+  if (years < 0) return "-";
+  const parts = [years && `${years} ปี`, months && `${months} เดือน`, `${days} วัน`].filter(Boolean);
+  return parts.join(" ");
+}
+
+const thDate = (ymd: string | null) =>
+  ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "-";
+
 const input = "w-full px-3 py-2 rounded-md border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-200";
 const card = "p-5 rounded-md bg-white border border-stone-200";
 const btn = "inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors";
@@ -59,6 +84,7 @@ export default function DriverOpsPanel() {
   const [showDriverForm, setShowDriverForm] = useState(false);
   const [showJobForm, setShowJobForm] = useState(false);
   const [selectedDriver, setSelectedDriver] = useState<string | null>(null);
+  const [editDriver, setEditDriver] = useState<DriverRow | null>(null);
 
   const apply = useCallback((r: Awaited<ReturnType<typeof fetchAll>>) => {
     const [d, j, p] = r;
@@ -149,6 +175,32 @@ export default function DriverOpsPanel() {
     if (!value) return;
     const r = await resetDriverPasswordAction(d.id, value);
     Swal.fire(r.success ? { icon: "success", title: "เปลี่ยนรหัสผ่านแล้ว" } : { icon: "error", title: "ไม่สำเร็จ", text: r.error });
+  }
+
+  async function submitProfile(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editDriver) return;
+    const f = new FormData(e.currentTarget);
+    const v = (k: string) => String(f.get(k) ?? "");
+    const r = await updateDriverProfileAction(editDriver.id, {
+      name: v("name"),
+      phone: v("phone"),
+      plateNumber: v("plateNumber"),
+      vehicleType: v("vehicleType"),
+      position: v("position"),
+      startDate: v("startDate"),
+      licenseType: v("licenseType"),
+      licenseNumber: v("licenseNumber"),
+      licenseExpiry: v("licenseExpiry"),
+      emergencyContact: v("emergencyContact"),
+    });
+    if (!r.success) {
+      Swal.fire("บันทึกไม่สำเร็จ", r.error, "error");
+      return;
+    }
+    setEditDriver(null);
+    Swal.fire({ icon: "success", title: "บันทึกข้อมูลคนขับแล้ว", text: "คนขับจะเห็นข้อมูลใหม่ในหน้า \"ข้อมูลของฉัน\" ในแอป", timer: 1800, showConfirmButton: false });
+    refresh();
   }
 
   async function toggleActive(d: DriverRow) {
@@ -348,7 +400,7 @@ export default function DriverOpsPanel() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-stone-500 border-b border-stone-200">
-              <tr><th className="py-2 pr-3">รหัส</th><th className="pr-3">ชื่อ</th><th className="pr-3">เบอร์</th><th className="pr-3">รถ</th><th className="pr-3">เข้าระบบล่าสุด</th><th /></tr>
+              <tr><th className="py-2 pr-3">รหัส</th><th className="pr-3">ชื่อ</th><th className="pr-3">เบอร์</th><th className="pr-3">รถ</th><th className="pr-3">เริ่มงาน / อายุงาน</th><th className="pr-3">เข้าระบบล่าสุด</th><th /></tr>
             </thead>
             <tbody>
               {drivers.map((d) => (
@@ -357,8 +409,19 @@ export default function DriverOpsPanel() {
                   <td className="pr-3">{d.name}</td>
                   <td className="pr-3">{d.phone}</td>
                   <td className="pr-3">{[d.plateNumber, d.vehicleType].filter(Boolean).join(" · ") || "-"}</td>
+                  <td className="pr-3">
+                    {d.startDate ? (
+                      <>
+                        <div>{thDate(d.startDate)}</div>
+                        <div className="text-xs text-stone-500">{tenure(d.startDate)}</div>
+                      </>
+                    ) : (
+                      <button onClick={() => setEditDriver(d)} className="text-xs text-[#D32F2F] hover:underline">+ ใส่วันเริ่มงาน</button>
+                    )}
+                  </td>
                   <td className="pr-3">{fmt(d.lastLoginAt)}</td>
                   <td className="text-right whitespace-nowrap">
+                    <button onClick={() => setEditDriver(d)} className={`${btn} text-stone-600 hover:bg-stone-50`} aria-label={`แก้ไขข้อมูล ${d.code}`} title="แก้ไขข้อมูลคนขับ"><Pencil className="w-4 h-4" /></button>
                     <button onClick={() => resetPassword(d)} className={`${btn} text-stone-600 hover:bg-stone-50`} aria-label={`ตั้งรหัสผ่านใหม่ ${d.code}`}><KeyRound className="w-4 h-4" /></button>
                     <button onClick={() => toggleActive(d)} className={`${btn} ${d.isActive ? "text-red-700 hover:bg-red-50" : "text-emerald-700 hover:bg-emerald-50"}`} aria-label={d.isActive ? "ระงับ" : "เปิดใช้งาน"}>
                       {d.isActive ? <Ban className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
@@ -370,6 +433,51 @@ export default function DriverOpsPanel() {
           </table>
         </div>
       </div>
+
+      {editDriver && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setEditDriver(null)}>
+          <form
+            key={editDriver.id}
+            onSubmit={submitProfile}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-md w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 grid gap-3 md:grid-cols-2"
+          >
+            <h4 className="md:col-span-2 font-medium text-stone-900 flex items-center gap-2">
+              <Pencil className="w-4 h-4 text-[#D32F2F]" /> ข้อมูลคนขับ {editDriver.code}
+              <span className="text-xs font-normal text-stone-500">(แสดงในหน้า &quot;ข้อมูลของฉัน&quot; ในแอป)</span>
+            </h4>
+            {[
+              { name: "name", label: "ชื่อ-นามสกุล", value: editDriver.name, required: true },
+              { name: "phone", label: "เบอร์โทร", value: editDriver.phone, required: true },
+              { name: "position", label: "ตำแหน่ง", value: editDriver.position, placeholder: "เช่น พนักงานขับรถหัวลาก" },
+              { name: "startDate", label: "วันเริ่มงาน", value: editDriver.startDate, type: "date" },
+              { name: "plateNumber", label: "ทะเบียนรถประจำ", value: editDriver.plateNumber },
+              { name: "vehicleType", label: "ประเภทรถ", value: editDriver.vehicleType, placeholder: "เช่น หัวลาก 22 ล้อ" },
+              { name: "licenseType", label: "ประเภทใบขับขี่", value: editDriver.licenseType, placeholder: "เช่น ท.2, ท.3" },
+              { name: "licenseNumber", label: "เลขที่ใบขับขี่", value: editDriver.licenseNumber },
+              { name: "licenseExpiry", label: "ใบขับขี่หมดอายุ", value: editDriver.licenseExpiry, type: "date" },
+              { name: "emergencyContact", label: "ผู้ติดต่อฉุกเฉิน", value: editDriver.emergencyContact, placeholder: "ชื่อ / ความสัมพันธ์ / เบอร์" },
+            ].map((fld) => (
+              <label key={fld.name} className="text-xs text-stone-600 space-y-1">
+                <span>{fld.label}{fld.required && " *"}</span>
+                <input
+                  name={fld.name}
+                  type={fld.type || "text"}
+                  defaultValue={fld.value ?? ""}
+                  required={fld.required}
+                  placeholder={fld.placeholder}
+                  max={fld.name === "startDate" ? new Date().toISOString().slice(0, 10) : undefined}
+                  className={input}
+                />
+              </label>
+            ))}
+            <div className="md:col-span-2 flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditDriver(null)} className={`${btn} text-stone-600 hover:bg-stone-50`}>ยกเลิก</button>
+              <button type="submit" className={`${btn} bg-[#D32F2F] hover:bg-red-700 text-white`}>บันทึก</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

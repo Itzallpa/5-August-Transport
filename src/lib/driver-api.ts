@@ -121,13 +121,22 @@ export function publicUrl(request: Request, path: string): string {
   return `${base.replace(/\/$/, "")}${path}`;
 }
 
+const dateOnly = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+
 export function serializeDriver(d: Driver) {
   return {
     id: d.id,
+    code: d.code,
     name: d.name,
     phone: d.phone,
     plateNumber: d.plateNumber,
     vehicleType: d.vehicleType,
+    position: d.position,
+    startDate: dateOnly(d.startDate), // "YYYY-MM-DD"; the app computes years/months/days of service
+    licenseType: d.licenseType,
+    licenseNumber: d.licenseNumber,
+    licenseExpiry: dateOnly(d.licenseExpiry),
+    emergencyContact: d.emergencyContact,
   };
 }
 
