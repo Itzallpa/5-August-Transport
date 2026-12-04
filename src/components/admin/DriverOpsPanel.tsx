@@ -40,7 +40,7 @@ const gmaps = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat
 const fetchAll = (statusFilter: string) =>
   Promise.all([
     listDriversAction(),
-    listJobsAction({ status: statusFilter === "open" ? undefined : statusFilter }),
+    listJobsAction({ status: statusFilter }),
     latestPositionsAction(),
   ]);
 
@@ -335,12 +335,18 @@ export default function DriverOpsPanel() {
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h4 className="font-medium text-stone-900 flex items-center gap-2"><Truck className="w-4 h-4 text-[#D32F2F]" /> งาน ({jobs.length})</h4>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${input} w-auto`}>
-            <option value="open">ยังไม่ปิด + 14 วันล่าสุด</option>
-            {Object.entries(STATUS_TH).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            <option value="open">งานที่ยังไม่ปิด</option>
+            <option value="recent">ยังไม่ปิด + ปิดแล้วใน 14 วัน</option>
+            <option value="all">ประวัติทั้งหมด</option>
+            <optgroup label="ตามสถานะ">
+              {Object.entries(STATUS_TH).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            </optgroup>
           </select>
         </div>
         {jobs.length === 0 ? (
-          <p className="text-sm text-stone-500">ยังไม่มีงาน</p>
+          <p className="text-sm text-stone-500">
+            {statusFilter === "open" ? "ไม่มีงานค้าง งานที่ปิดแล้วดูได้จาก \"ประวัติทั้งหมด\"" : "ไม่มีงาน"}
+          </p>
         ) : (
           <div className="divide-y divide-stone-100">
             {jobs.map((j) => (

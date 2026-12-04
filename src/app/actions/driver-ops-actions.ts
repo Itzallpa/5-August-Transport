@@ -204,15 +204,26 @@ export type JobRow = {
   pointCount: number;
 };
 
+/**
+ * status: "open" (default) = jobs still in progress only; finished/cancelled jobs drop off the list
+ * but stay in the database. "recent" = in progress + anything touched in the last `days`.
+ * "all" or a specific status = history.
+ */
 export async function listJobsAction(filter?: { status?: string; days?: number }): Promise<Result<JobRow[]>> {
   const denied = await guard();
   if (denied) return denied;
 
   const since = new Date(Date.now() - (filter?.days ?? 14) * 24 * 60 * 60 * 1000);
+  const OPEN = ["assigned", "started", "arrived"];
+  const status = filter?.status || "open";
   const where: Prisma.JobWhereInput =
-    filter?.status && filter.status !== "all"
-      ? { status: filter.status }
-      : { OR: [{ status: { in: ["assigned", "started", "arrived"] } }, { updatedAt: { gte: since } }] };
+    status === "open"
+      ? { status: { in: OPEN } }
+      : status === "recent"
+        ? { OR: [{ status: { in: OPEN } }, { updatedAt: { gte: since } }] }
+        : status === "all"
+          ? {}
+          : { status };
 
   const jobs = await prisma.job.findMany({
     where,
