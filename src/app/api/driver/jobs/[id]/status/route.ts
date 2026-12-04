@@ -11,6 +11,7 @@ import {
   JOB_STATUSES,
   NEXT_STATUS,
   STATUS_LABEL_TH,
+  JOB_INCLUDE,
 } from "@/lib/driver-api";
 
 const TIME_FIELD: Record<string, "startedAt" | "arrivedAt" | "completedAt"> = {
@@ -43,7 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // Retry of a request that already went through: answer with the current job.
   if (job.status === status) {
-    const current = await prisma.job.findUnique({ where: { id }, include: { seals: { orderBy: { recordedAt: "asc" } } } });
+    const current = await prisma.job.findUnique({ where: { id }, include: JOB_INCLUDE });
     return ok(serializeJob(request, current!));
   }
 
@@ -51,7 +52,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (job.status === "completed") return fail("งานนี้ปิดไปแล้ว", 409);
 
   const expected = NEXT_STATUS[job.status];
-  if (status !== expected) {
+  // A job with drop points is closed from "started" directly: each drop already records its own arrival.
+  const hasDrops = job.status === "started" && status === "completed" &&
+    (await prisma.jobStop.count({ where: { jobId: id, kind: "drop" } })) > 0;
+  if (status !== expected && !hasDrops) {
     return fail(
       `ไม่สามารถเปลี่ยนสถานะจาก "${STATUS_LABEL_TH[job.status] ?? job.status}" เป็น "${STATUS_LABEL_TH[status]}" ได้` +
         (expected ? ` (ขั้นถัดไปคือ "${STATUS_LABEL_TH[expected]}")` : ""),
@@ -90,7 +94,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return true;
   });
 
-  const fresh = await prisma.job.findUnique({ where: { id }, include: { seals: { orderBy: { recordedAt: "asc" } } } });
+  const fresh = await prisma.job.findUnique({ where: { id }, include: JOB_INCLUDE });
   if (!updated && fresh?.status !== status) return fail("สถานะงานมีการเปลี่ยนแปลง กรุณารีเฟรชแล้วลองใหม่", 409);
   return ok(serializeJob(request, fresh!));
 }

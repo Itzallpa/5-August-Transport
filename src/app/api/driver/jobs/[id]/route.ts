@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { ok, fail, requireDriver, serializeJob } from "@/lib/driver-api";
+import { ok, fail, requireDriver, serializeJob, JOB_INCLUDE } from "@/lib/driver-api";
 
 /** GET /api/driver/jobs/{id} — one job of the logged-in driver, with all seals. */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -9,7 +9,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   const job = await prisma.job.findFirst({
     where: { id, driverId: auth.driver.id },
-    include: { seals: { orderBy: { recordedAt: "asc" } } },
+    include: JOB_INCLUDE,
   });
   if (!job) return fail("ไม่พบงานนี้ หรืองานนี้ไม่ได้มอบหมายให้คุณ", 404);
 

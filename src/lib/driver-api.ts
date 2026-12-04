@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import type { Driver, Job, JobSeal } from "@prisma/client";
+import type { Driver, Job, JobSeal, JobStop } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 // ------------------------------------------------------------------
@@ -153,7 +153,31 @@ export function serializeSeal(request: Request, s: JobSeal) {
   };
 }
 
-export function serializeJob(request: Request, j: Job & { seals?: JobSeal[] }) {
+export const STOP_STATUSES = ["waiting", "arrived", "completed", "cancelled"] as const;
+
+export function serializeStop(st: JobStop) {
+  return {
+    id: st.id,
+    seq: st.seq,
+    kind: st.kind,
+    name: st.name,
+    lat: st.lat,
+    lng: st.lng,
+    plannedAt: st.plannedAt ? st.plannedAt.toISOString() : null,
+    status: st.status,
+    arrivedAt: st.arrivedAt ? st.arrivedAt.toISOString() : null,
+    completedAt: st.completedAt ? st.completedAt.toISOString() : null,
+    note: st.note,
+  };
+}
+
+/** Prisma include for everything serializeJob needs. */
+export const JOB_INCLUDE = {
+  seals: { orderBy: { recordedAt: "asc" as const } },
+  stops: { orderBy: { seq: "asc" as const } },
+};
+
+export function serializeJob(request: Request, j: Job & { seals?: JobSeal[]; stops?: JobStop[] }) {
   return {
     id: j.id,
     jobNo: j.jobNo,
@@ -165,6 +189,7 @@ export function serializeJob(request: Request, j: Job & { seals?: JobSeal[] }) {
     status: j.status,
     note: j.note,
     seals: (j.seals ?? []).map((s) => serializeSeal(request, s)),
+    stops: (j.stops ?? []).map(serializeStop),
   };
 }
 

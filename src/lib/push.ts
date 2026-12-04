@@ -82,7 +82,10 @@ async function sendData(driverId: string, token: string, data: Record<string, st
 }
 
 export async function notifyDriverNewJob(driver: Pick<Driver, "id" | "pushToken">, job: Job): Promise<void> {
-  if (!driver.pushToken) return;
+  if (!driver.pushToken) {
+    console.warn(`[push] job ${job.jobNo}: driver ${driver.id} has no push token (app not registered yet)`);
+    return;
+  }
   try {
     await sendData(driver.id, driver.pushToken, {
       type: "new_job",
@@ -91,7 +94,7 @@ export async function notifyDriverNewJob(driver: Pick<Driver, "id" | "pushToken"
       origin: job.origin,
       destination: job.destination,
       plannedStart: job.plannedStart?.toISOString() ?? "",
-    });
+    }).then((sent) => console.log(`[push] job ${job.jobNo} -> driver ${driver.id}: ${sent ? "sent" : "not sent"}`));
   } catch (e) {
     console.error("[push] new job notification failed:", e);
   }

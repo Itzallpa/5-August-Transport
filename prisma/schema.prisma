@@ -212,8 +212,45 @@ model Job {
   seals        JobSeal[]
   events       JobStatusEvent[]
   locations    DriverLocation[]
+  stops        JobStop[]
 
   @@index([driverId, status])
+}
+
+/// Saved places (DCs, hubs, customers) with coordinates, picked when creating a job.
+model Place {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  address   String?
+  lat       Float
+  lng       Float
+  radiusM   Int       @default(300) // within this distance the driver counts as "arrived"
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  stops     JobStop[]
+}
+
+/// Points of a job in order: seq 0 = pickup (origin), 1..n = drops. A plain job has one drop.
+model JobStop {
+  id          String    @id @default(cuid())
+  jobId       String
+  job         Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  seq         Int
+  kind        String // pickup | drop
+  placeId     String?
+  place       Place?    @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  name        String // copied from the place, so renaming a place never rewrites history
+  lat         Float?
+  lng         Float?
+  radiusM     Int       @default(300)
+  plannedAt   DateTime? // appointment time; past it and not arrived = delayed
+  status      String    @default("waiting") // waiting | arrived | completed | cancelled
+  arrivedAt   DateTime?
+  completedAt DateTime?
+  note        String?
+
+  @@unique([jobId, seq])
 }
 
 model JobStatusEvent {

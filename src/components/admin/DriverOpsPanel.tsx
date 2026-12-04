@@ -2,7 +2,7 @@
 
 import Swal from "sweetalert2";
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Plus, MapPin, Truck, User, Ban, CheckCircle2, KeyRound, Route, XCircle, Loader2, Pencil } from "lucide-react";
+import { RefreshCw, Plus, MapPin, Truck, User, Ban, CheckCircle2, KeyRound, Route, XCircle, Loader2, Pencil, ArrowUp, ArrowDown, Trash2 } from "lucide-react";
 import {
   listDriversAction,
   createDriverAction,
@@ -13,12 +13,16 @@ import {
   createJobAction,
   cancelJobAction,
   latestPositionsAction,
-  jobTrackAction,
+  listPlacesAction,
   type DriverRow,
   type JobRow,
   type PositionRow,
+  type PlaceRow,
+  type StopInput,
 } from "@/app/actions/driver-ops-actions";
 import FleetMap, { vehicleState } from "@/components/admin/FleetMap";
+import TripView from "@/components/admin/TripView";
+import PlacesCard from "@/components/admin/PlacesCard";
 
 const STATUS_TH: Record<string, { label: string; cls: string }> = {
   assigned: { label: "รอเริ่ม", cls: "bg-stone-100 text-stone-700 border-stone-200" },
@@ -27,7 +31,6 @@ const STATUS_TH: Record<string, { label: string; cls: string }> = {
   completed: { label: "ปิดงาน", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   cancelled: { label: "ยกเลิก", cls: "bg-red-50 text-red-700 border-red-200" },
 };
-const SEAL_TH: Record<string, string> = { origin: "ซีลต้นทาง", destination: "ซีลปลายทาง", other: "อื่น ๆ" };
 
 const fmt = (v: string | number | null) =>
   v === null ? "-" : new Date(v).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" });
@@ -42,7 +45,10 @@ const fetchAll = (statusFilter: string) =>
     listDriversAction(),
     listJobsAction({ status: statusFilter }),
     latestPositionsAction(),
+    listPlacesAction(),
   ]);
+
+const emptyStops = (): StopInput[] => [{ name: "", plannedAt: "" }, { name: "", plannedAt: "" }];
 
 /** Length of service from a YYYY-MM-DD start date, in Thai: "2 ปี 3 เดือน 5 วัน". */
 export function tenure(start: string | null, now = new Date()): string {
@@ -79,16 +85,18 @@ export default function DriverOpsPanel() {
   const [loading, setLoading] = useState(false);
   const [now, setNow] = useState(0);
   const [statusFilter, setStatusFilter] = useState("open");
-  const [openJob, setOpenJob] = useState<string | null>(null);
-  const [track, setTrack] = useState<{ lat: number; lng: number; t: number; speed: number | null }[] | null>(null);
+  const [places, setPlaces] = useState<PlaceRow[]>([]);
+  const [tripId, setTripId] = useState<string | null>(null);
+  const [stops, setStops] = useState<StopInput[]>(emptyStops);
   const [showDriverForm, setShowDriverForm] = useState(false);
   const [showJobForm, setShowJobForm] = useState(false);
   const [selectedDriver, setSelectedDriver] = useState<string | null>(null);
   const [editDriver, setEditDriver] = useState<DriverRow | null>(null);
 
   const apply = useCallback((r: Awaited<ReturnType<typeof fetchAll>>) => {
-    const [d, j, p] = r;
+    const [d, j, p, pl] = r;
     if (d.success) setDrivers(d.data);
+    if (pl.success) setPlaces(pl.data);
     if (j.success) setJobs(j.data);
     if (p.success) setPositions(p.data);
     if (!d.success) Swal.fire("โหลดข้อมูลไม่สำเร็จ", d.error, "error");
@@ -115,17 +123,15 @@ export default function DriverOpsPanel() {
     };
   }, [statusFilter, apply]);
 
-  async function toggleJob(id: string) {
-    if (openJob === id) {
-      setOpenJob(null);
-      setTrack(null);
-      return;
-    }
-    setOpenJob(id);
-    setTrack(null);
-    const r = await jobTrackAction(id);
-    setTrack(r.success ? r.data : []);
-  }
+  const closeTrip = useCallback(() => setTripId(null), []);
+  const placeNames = new Set(places.filter((p) => p.isActive).map((p) => p.name));
+  const setStop = (i: number, patch: Partial<StopInput>) => setStops((s) => s.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  const moveStop = (i: number, d: -1 | 1) =>
+    setStops((s) => {
+      const n = [...s];
+      [n[i], n[i + d]] = [n[i + d], n[i]];
+      return n;
+    });
 
   async function submitDriver(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -150,14 +156,13 @@ export default function DriverOpsPanel() {
     const r = await createJobAction({
       driverId: String(f.get("driverId")),
       customer: String(f.get("customer")),
-      origin: String(f.get("origin")),
-      destination: String(f.get("destination")),
-      plannedStart: String(f.get("plannedStart") || ""),
+      stops,
       plateNumber: String(f.get("plateNumber")),
       note: String(f.get("note")),
     });
     if (!r.success) return Swal.fire("สร้างงานไม่สำเร็จ", r.error, "error");
     setShowJobForm(false);
+    setStops(emptyStops());
     Swal.fire({ icon: "success", title: `สร้างงาน ${r.data.jobNo} แล้ว`, timer: 1600, showConfirmButton: false });
     refresh();
   }
@@ -272,14 +277,59 @@ export default function DriverOpsPanel() {
             ))}
           </select>
           <input name="customer" required placeholder="ลูกค้า เช่น KEX" className={input} />
-          <input name="plannedStart" type="datetime-local" className={input} aria-label="เวลาเริ่มงาน" />
-          <input name="origin" required placeholder="ต้นทาง" className={input} />
-          <input name="destination" required placeholder="ปลายทาง" className={input} />
           <input name="plateNumber" placeholder="ทะเบียน (ว่าง = ใช้ทะเบียนของคนขับ)" className={input} />
+
+          <div className="md:col-span-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-stone-500">
+                จุดรับ-ส่งตามลำดับ · เลือกจากรายการสถานที่เพื่อให้ปักหมุดบนแผนที่ (พิมพ์ชื่ออื่นได้ แต่จะไม่มีหมุด) · เวลานัดเลยแล้วยังไม่ถึง = ล่าช้า
+              </span>
+            </div>
+            <datalist id="place-names">
+              {places.filter((p) => p.isActive).map((p) => <option key={p.id} value={p.name} />)}
+            </datalist>
+            {stops.map((st, i) => (
+              <div key={i} className="flex flex-wrap md:flex-nowrap items-center gap-2">
+                <span className={`w-16 shrink-0 text-xs font-medium ${i === 0 ? "text-emerald-700" : "text-stone-700"}`}>{i === 0 ? "จุดรับ" : `จุดส่ง ${i}`}</span>
+                <div className="relative flex-1 min-w-[200px]">
+                  <input
+                    list="place-names"
+                    required
+                    value={st.name}
+                    onChange={(e) => setStop(i, { name: e.target.value })}
+                    placeholder={i === 0 ? "ต้นทาง เช่น SOCN" : "ปลายทาง"}
+                    className={`${input} pr-8`}
+                  />
+                  {st.name && (
+                    <MapPin
+                      className={`w-4 h-4 absolute right-2.5 top-1/2 -translate-y-1/2 ${placeNames.has(st.name.trim()) ? "text-emerald-600" : "text-stone-300"}`}
+                      aria-label={placeNames.has(st.name.trim()) ? "มีพิกัด" : "ไม่มีพิกัด"}
+                    />
+                  )}
+                </div>
+                <input
+                  type="datetime-local"
+                  value={st.plannedAt ?? ""}
+                  onChange={(e) => setStop(i, { plannedAt: e.target.value })}
+                  className={`${input.replace("w-full ", "")} w-[210px] shrink-0`}
+                  aria-label={`เวลานัด ${i === 0 ? "จุดรับ" : `จุดส่ง ${i}`}`}
+                />
+                <span className="flex">
+                  <button type="button" disabled={i < 2} onClick={() => moveStop(i, -1)} className="p-1.5 text-stone-400 hover:text-stone-700 disabled:opacity-20" aria-label="เลื่อนขึ้น"><ArrowUp className="w-4 h-4" /></button>
+                  <button type="button" disabled={i === 0 || i === stops.length - 1} onClick={() => moveStop(i, 1)} className="p-1.5 text-stone-400 hover:text-stone-700 disabled:opacity-20" aria-label="เลื่อนลง"><ArrowDown className="w-4 h-4" /></button>
+                  <button type="button" disabled={i === 0 || stops.length <= 2} onClick={() => setStops((s) => s.filter((_, k) => k !== i))} className="p-1.5 text-stone-400 hover:text-red-600 disabled:opacity-20" aria-label="ลบจุดนี้"><Trash2 className="w-4 h-4" /></button>
+                </span>
+              </div>
+            ))}
+            <button type="button" onClick={() => setStops((s) => [...s, { name: "", plannedAt: "" }])} className={`${btn} border border-dashed border-stone-300 text-stone-600 hover:bg-stone-50`}>
+              <Plus className="w-4 h-4" /> เพิ่มจุดส่ง
+            </button>
+          </div>
+
           <textarea name="note" placeholder="หมายเหตุถึงคนขับ" className={`${input} md:col-span-3`} rows={2} />
           <div className="md:col-span-3 flex justify-end gap-2">
             <button type="button" onClick={() => setShowJobForm(false)} className={`${btn} text-stone-600 hover:bg-stone-50`}>ยกเลิก</button>
-            <button type="submit" className={`${btn} bg-[#D32F2F] hover:bg-red-700 text-white`}>สร้างงาน</button>
+            <button type="submit" className={`${btn} bg-[#D32F2F] hover:bg-red-700 text-white`}>สร้างงาน ({stops.length - 1} จุดส่ง)</button>
           </div>
         </form>
       )}
@@ -355,10 +405,11 @@ export default function DriverOpsPanel() {
                   <span className={`px-2 py-0.5 rounded border text-xs ${STATUS_TH[j.status]?.cls ?? ""}`}>{STATUS_TH[j.status]?.label ?? j.status}</span>
                   <span className="font-medium text-stone-900">{j.jobNo}</span>
                   <span className="text-sm text-stone-600">{j.customer} · {j.origin} → {j.destination}</span>
+                  {j.dropCount > 1 && <span className="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">{j.dropCount} จุดส่ง</span>}
                   <span className="text-xs text-stone-500">{j.driver ? `${j.driver.code} ${j.driver.name}` : "ไม่มีคนขับ"} · เริ่ม {fmt(j.plannedStart)}</span>
                   <span className="ml-auto flex gap-2">
-                    <button onClick={() => toggleJob(j.id)} className={`${btn} border border-stone-300 text-stone-700 hover:bg-stone-50`}>
-                      <Route className="w-4 h-4" /> {openJob === j.id ? "ซ่อน" : `เส้นทาง/ซีล (${j.seals.length})`}
+                    <button onClick={() => setTripId(j.id)} className={`${btn} border border-stone-300 text-stone-700 hover:bg-stone-50`}>
+                      <Route className="w-4 h-4" /> ดูทริป{j.seals.length ? ` · ซีล ${j.seals.length}` : ""}
                     </button>
                     {!["completed", "cancelled"].includes(j.status) && (
                       <button onClick={() => cancelJob(j)} className={`${btn} text-red-700 hover:bg-red-50`} aria-label={`ยกเลิกงาน ${j.jobNo}`}>
@@ -367,38 +418,13 @@ export default function DriverOpsPanel() {
                     )}
                   </span>
                 </div>
-                {openJob === j.id && (
-                  <div className="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-xs text-stone-500 mb-1">
-                        เริ่ม {fmt(j.startedAt)} · ถึง {fmt(j.arrivedAt)} · ปิด {fmt(j.completedAt)} · {j.pointCount} จุด GPS
-                      </p>
-                      {track === null ? (
-                        <div className="h-64 flex items-center justify-center text-stone-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
-                      ) : (
-                        <TrackSketch points={track} />
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 content-start">
-                      {j.seals.length === 0 && <p className="text-sm text-stone-500 col-span-2">ยังไม่มีรูปซีล</p>}
-                      {j.seals.map((s) => (
-                        <a key={s.id} href={s.photoUrl} target="_blank" rel="noreferrer" className="block border border-stone-200 rounded-md overflow-hidden hover:border-[#D32F2F]">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={s.photoUrl} alt={`ซีล ${s.sealNumber}`} className="w-full h-32 object-cover bg-stone-100" loading="lazy" />
-                          <div className="p-2 text-xs">
-                            <div className="font-medium text-stone-900">{s.sealNumber}</div>
-                            <div className="text-stone-500">{SEAL_TH[s.sealType] ?? s.sealType} · {fmt(s.recordedAt)}</div>
-                          </div>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             ))}
           </div>
         )}
       </div>
+
+      <PlacesCard places={places} onChanged={refresh} />
 
       {/* Drivers */}
       <div className={card}>
@@ -439,6 +465,8 @@ export default function DriverOpsPanel() {
           </table>
         </div>
       </div>
+
+      {tripId && <TripView jobId={tripId} onClose={closeTrip} />}
 
       {editDriver && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setEditDriver(null)}>
@@ -488,29 +516,3 @@ export default function DriverOpsPanel() {
   );
 }
 
-/** Lightweight route sketch (no map tiles): start = green, end = red. */
-function TrackSketch({ points }: { points: { lat: number; lng: number; t: number; speed: number | null }[] }) {
-  if (points.length === 0) return <div className="h-64 flex items-center justify-center text-sm text-stone-500 border border-dashed border-stone-200 rounded-md">ยังไม่มีจุด GPS ของงานนี้</div>;
-  const W = 600, H = 300, P = 16;
-  const lats = points.map((p) => p.lat), lngs = points.map((p) => p.lng);
-  const minLat = Math.min(...lats), maxLat = Math.max(...lats), minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
-  const span = Math.max(maxLat - minLat, maxLng - minLng, 0.001);
-  const x = (lng: number) => P + ((lng - minLng) / span) * (W - 2 * P);
-  const y = (lat: number) => H - P - ((lat - minLat) / span) * (H - 2 * P);
-  const d = points.map((p, i) => `${i ? "L" : "M"}${x(p.lng).toFixed(1)},${y(p.lat).toFixed(1)}`).join(" ");
-  const first = points[0], last = points[points.length - 1];
-  const dir = `https://www.google.com/maps/dir/${first.lat},${first.lng}/${last.lat},${last.lng}`;
-  return (
-    <div className="space-y-1">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-64 rounded-md border border-stone-200 bg-stone-50" role="img" aria-label="เส้นทางย้อนหลัง">
-        <path d={d} fill="none" stroke="#D32F2F" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={x(first.lng)} cy={y(first.lat)} r={6} fill="#059669" />
-        <circle cx={x(last.lng)} cy={y(last.lat)} r={6} fill="#D32F2F" stroke="#fff" strokeWidth={2} />
-      </svg>
-      <p className="text-xs text-stone-500">
-        {fmt(first.t)} → {fmt(last.t)} ·{" "}
-        <a href={dir} target="_blank" rel="noreferrer" className="underline hover:text-[#D32F2F]">เปิดจุดเริ่ม–จุดล่าสุดใน Google Maps</a>
-      </p>
-    </div>
-  );
-}

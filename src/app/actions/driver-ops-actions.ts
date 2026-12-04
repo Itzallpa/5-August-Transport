@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdminAuth, hashPassword, passwordPolicyError } from "@/lib/security";
 import { notifyDriverNewJob } from "@/lib/push";
+import { parseLatLng } from "@/lib/geo";
 
 // Admin side of the driver app: driver accounts, jobs, live positions, route history, seals.
 
@@ -202,6 +203,8 @@ export type JobRow = {
   completedAt: string | null;
   seals: SealRow[];
   pointCount: number;
+  /** Number of drop points (1 = plain origin → destination job). */
+  dropCount: number;
 };
 
 /**
@@ -230,7 +233,7 @@ export async function listJobsAction(filter?: { status?: string; days?: number }
     include: {
       driver: { select: { id: true, code: true, name: true } },
       seals: { orderBy: { recordedAt: "asc" } },
-      _count: { select: { locations: true } },
+      _count: { select: { locations: true, stops: { where: { kind: "drop" } } } },
     },
     orderBy: [{ plannedStart: "desc" }, { createdAt: "desc" }],
     take: 300,
@@ -262,6 +265,7 @@ export async function listJobsAction(filter?: { status?: string; days?: number }
         lng: s.lng,
       })),
       pointCount: j._count.locations,
+      dropCount: j._count.stops,
     })),
   };
 }
@@ -284,12 +288,21 @@ async function nextJobNo(): Promise<string> {
   return `${prefix}${String(max + 1).padStart(3, "0")}`;
 }
 
+/** One point typed in the job form: a saved place name (gets its pin) or any free text (no pin). */
+export type StopInput = { name: string; plannedAt?: string };
+
+/** <input type="datetime-local"> has no zone: treat it as Thailand time. undefined = invalid. */
+function bangkokTime(v?: string): Date | null | undefined {
+  if (!v) return null;
+  const d = new Date(`${v}:00+07:00`);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
 export async function createJobAction(input: {
   driverId: string;
   customer: string;
-  origin: string;
-  destination: string;
-  plannedStart?: string; // datetime-local value, Bangkok time
+  /** stops[0] = pickup (origin), the rest = drops in delivery order (at least one). */
+  stops: StopInput[];
   plateNumber?: string;
   note?: string;
 }): Promise<Result<{ jobNo: string }>> {
@@ -297,19 +310,37 @@ export async function createJobAction(input: {
   if (denied) return denied;
 
   const customer = input.customer.trim();
-  const origin = input.origin.trim();
-  const destination = input.destination.trim();
-  if (!customer || !origin || !destination) return { success: false, error: "กรุณากรอกลูกค้า ต้นทาง และปลายทาง" };
+  const points = input.stops.map((s) => ({ name: s.name.trim().slice(0, 200), plannedAt: s.plannedAt }));
+  if (!customer) return { success: false, error: "กรุณากรอกลูกค้า" };
+  if (points.length < 2 || points.some((p) => !p.name)) return { success: false, error: "กรุณากรอกจุดรับและจุดส่งอย่างน้อย 1 จุด" };
+  if (points.length > 60) return { success: false, error: "จุดส่งได้ไม่เกิน 60 จุดต่องาน" };
 
   const driver = await prisma.driver.findUnique({ where: { id: input.driverId } });
   if (!driver || !driver.isActive) return { success: false, error: "กรุณาเลือกคนขับที่ใช้งานอยู่" };
 
-  let plannedStart: Date | null = null;
-  if (input.plannedStart) {
-    // <input type="datetime-local"> has no zone: treat it as Thailand time.
-    plannedStart = new Date(`${input.plannedStart}:00+07:00`);
-    if (Number.isNaN(plannedStart.getTime())) return { success: false, error: "เวลาเริ่มงานไม่ถูกต้อง" };
-  }
+  const times = points.map((p) => bangkokTime(p.plannedAt));
+  const bad = times.findIndex((t) => t === undefined);
+  if (bad >= 0) return { success: false, error: `เวลานัดของจุดที่ ${bad} ไม่ถูกต้อง` };
+  const plannedStart = times[0] ?? null;
+
+  // Match names to saved places to get their pins.
+  const places = await prisma.place.findMany({ where: { name: { in: points.map((p) => p.name) } } });
+  const byName = new Map(places.map((p) => [p.name, p]));
+  const stopRows = points.map((p, i) => {
+    const place = byName.get(p.name);
+    return {
+      seq: i,
+      kind: i === 0 ? "pickup" : "drop",
+      name: p.name,
+      placeId: place?.id ?? null,
+      lat: place?.lat ?? null,
+      lng: place?.lng ?? null,
+      radiusM: place?.radiusM ?? 300,
+      plannedAt: times[i] ?? null,
+    };
+  });
+  const origin = points[0].name;
+  const destination = points.length > 2 ? `${points[points.length - 1].name} (+${points.length - 2} จุด)` : points[1].name;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const jobNo = await nextJobNo();
@@ -322,6 +353,7 @@ export async function createJobAction(input: {
           origin,
           destination,
           plannedStart,
+          stops: { create: stopRows },
           plateNumber: input.plateNumber?.trim() || driver.plateNumber,
           note: input.note?.trim() || null,
         },
@@ -478,3 +510,179 @@ export async function recentTrailsAction(hours: number): Promise<Result<TrailRow
   }
   return { success: true, data: rows };
 }
+
+// ------------------------------------------------------------------ saved places
+
+export type PlaceRow = {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+  radiusM: number;
+  isActive: boolean;
+};
+
+export async function listPlacesAction(): Promise<Result<PlaceRow[]>> {
+  const denied = await guard();
+  if (denied) return denied;
+  const rows = await prisma.place.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }] });
+  return {
+    success: true,
+    data: rows.map((p) => ({ id: p.id, name: p.name, address: p.address, lat: p.lat, lng: p.lng, radiusM: p.radiusM, isActive: p.isActive })),
+  };
+}
+
+/** Create (no id) or update a saved place. `coords` = "lat, lng" or a Google Maps link. */
+export async function savePlaceAction(input: {
+  id?: string;
+  name: string;
+  coords: string;
+  address?: string;
+  radiusM?: number;
+}): Promise<Result> {
+  const denied = await guard();
+  if (denied) return denied;
+  const name = input.name.trim().slice(0, 120);
+  if (!name) return { success: false, error: "กรุณากรอกชื่อสถานที่" };
+  const ll = parseLatLng(input.coords);
+  if (!ll) {
+    return {
+      success: false,
+      error: "อ่านพิกัดไม่ได้ วางพิกัดแบบ 13.7563, 100.5018 หรือลิงก์ Google Maps แบบเต็ม (ลิงก์ย่อ maps.app.goo.gl ให้เปิดก่อนแล้วคัดลอกลิงก์จากแถบที่อยู่)",
+    };
+  }
+  const radiusM = Math.max(50, Math.min(5000, Math.round(input.radiusM || 300)));
+  const data = { name, address: input.address?.trim() || null, lat: ll.lat, lng: ll.lng, radiusM };
+  try {
+    if (input.id) await prisma.place.update({ where: { id: input.id }, data });
+    else await prisma.place.create({ data });
+  } catch (e) {
+    return { success: false, error: uniqueError(e, "มีสถานที่ชื่อนี้แล้ว") ?? "บันทึกไม่สำเร็จ" };
+  }
+  return { success: true, data: undefined };
+}
+
+/** Hide a place from the job form. Jobs that used it keep their own copy of name and pin. */
+export async function setPlaceActiveAction(id: string, isActive: boolean): Promise<Result> {
+  const denied = await guard();
+  if (denied) return denied;
+  await prisma.place.update({ where: { id }, data: { isActive } });
+  return { success: true, data: undefined };
+}
+
+// ------------------------------------------------------------------ trip view
+
+export type StopRow = {
+  id: string;
+  seq: number;
+  kind: "pickup" | "drop";
+  name: string;
+  lat: number | null;
+  lng: number | null;
+  radiusM: number;
+  plannedAt: string | null;
+  status: string;
+  arrivedAt: string | null;
+  completedAt: string | null;
+};
+
+export type TripData = {
+  job: JobRow;
+  driver: { id: string; code: string; name: string; phone: string; plateNumber: string | null; vehicleType: string | null } | null;
+  stops: StopRow[];
+  track: { lat: number; lng: number; t: number; speed: number | null }[];
+  /** Latest position of the driver (live truck marker), whatever job it belongs to. */
+  position: { lat: number; lng: number; t: number; speed: number | null; bearing: number | null } | null;
+};
+
+/** Everything the trip page needs: job, driver, points in order, GPS route, live position. */
+export async function tripAction(jobId: string): Promise<Result<TripData>> {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const j = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: {
+      driver: { select: { id: true, code: true, name: true, phone: true, plateNumber: true, vehicleType: true } },
+      seals: { orderBy: { recordedAt: "asc" } },
+      stops: { orderBy: { seq: "asc" } },
+      _count: { select: { locations: true } },
+    },
+  });
+  if (!j) return { success: false, error: "ไม่พบงานนี้" };
+
+  // Jobs created before multi-drop have no stop rows: show their origin/destination as two pinless points.
+  const stops: StopRow[] = j.stops.length
+    ? j.stops.map((st) => ({
+        id: st.id,
+        seq: st.seq,
+        kind: st.kind === "pickup" ? "pickup" : "drop",
+        name: st.name,
+        lat: st.lat,
+        lng: st.lng,
+        radiusM: st.radiusM,
+        plannedAt: st.plannedAt?.toISOString() ?? null,
+        status: st.status,
+        arrivedAt: st.arrivedAt?.toISOString() ?? null,
+        completedAt: st.completedAt?.toISOString() ?? null,
+      }))
+    : [
+        { id: `${j.id}-o`, seq: 0, kind: "pickup", name: j.origin, lat: null, lng: null, radiusM: 300, plannedAt: j.plannedStart?.toISOString() ?? null, status: j.startedAt ? "completed" : "waiting", arrivedAt: j.startedAt?.toISOString() ?? null, completedAt: j.startedAt?.toISOString() ?? null },
+        { id: `${j.id}-d`, seq: 1, kind: "drop", name: j.destination, lat: null, lng: null, radiusM: 300, plannedAt: null, status: j.completedAt ? "completed" : j.arrivedAt ? "arrived" : j.status === "cancelled" ? "cancelled" : "waiting", arrivedAt: j.arrivedAt?.toISOString() ?? null, completedAt: j.completedAt?.toISOString() ?? null },
+      ];
+
+  const [pts, last] = await Promise.all([
+    prisma.driverLocation.findMany({
+      where: { jobId, OR: [{ accuracy: null }, { accuracy: { lte: 100 } }] },
+      orderBy: { timestamp: "asc" },
+      select: { lat: true, lng: true, timestamp: true, speed: true },
+      take: 20000,
+    }),
+    j.driverId
+      ? prisma.driverLocation.findFirst({ where: { driverId: j.driverId }, orderBy: { timestamp: "desc" } })
+      : Promise.resolve(null),
+  ]);
+
+  const job: JobRow = {
+    id: j.id,
+    jobNo: j.jobNo,
+    customer: j.customer,
+    origin: j.origin,
+    destination: j.destination,
+    plannedStart: j.plannedStart?.toISOString() ?? null,
+    plateNumber: j.plateNumber,
+    status: j.status,
+    note: j.note,
+    driver: j.driver ? { id: j.driver.id, code: j.driver.code, name: j.driver.name } : null,
+    startedAt: j.startedAt?.toISOString() ?? null,
+    arrivedAt: j.arrivedAt?.toISOString() ?? null,
+    completedAt: j.completedAt?.toISOString() ?? null,
+    seals: j.seals.map((s) => ({ id: s.id, sealNumber: s.sealNumber, sealType: s.sealType, photoUrl: s.photoUrl, recordedAt: s.recordedAt.toISOString(), lat: s.lat, lng: s.lng })),
+    pointCount: j._count.locations,
+    dropCount: stops.filter((st) => st.kind === "drop").length,
+  };
+
+  return {
+    success: true,
+    data: {
+      job,
+      driver: j.driver,
+      stops,
+      track: pts.map((p) => ({ lat: p.lat, lng: p.lng, t: Number(p.timestamp), speed: p.speed })),
+      position: last ? { lat: last.lat, lng: last.lng, t: Number(last.timestamp), speed: last.speed, bearing: last.bearing } : null,
+    },
+  };
+}
+
+/** Office cancels one drop (customer refused, address closed...). The rest of the trip goes on. */
+export async function cancelStopAction(stopId: string): Promise<Result> {
+  const denied = await guard();
+  if (denied) return denied;
+  const res = await prisma.jobStop.updateMany({
+    where: { id: stopId, status: { in: ["waiting", "arrived"] } },
+    data: { status: "cancelled" },
+  });
+  return res.count ? { success: true, data: undefined } : { success: false, error: "จุดนี้ปิดไปแล้ว" };
+}
+

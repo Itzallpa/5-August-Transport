@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { ok, requireDriver, serializeJob } from "@/lib/driver-api";
+import { ok, requireDriver, serializeJob, JOB_INCLUDE } from "@/lib/driver-api";
 
 /** GET /api/driver/jobs — open jobs, plus jobs closed within the last 24 hours. */
 export async function GET(request: Request) {
@@ -15,7 +15,7 @@ export async function GET(request: Request) {
         { status: { in: ["completed", "cancelled"] }, updatedAt: { gte: since } },
       ],
     },
-    include: { seals: { orderBy: { recordedAt: "asc" } } },
+    include: JOB_INCLUDE,
     orderBy: [{ plannedStart: "asc" }, { createdAt: "asc" }],
     take: 200,
   });

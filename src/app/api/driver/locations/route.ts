@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { distanceM } from "@/lib/geo";
 import { checkRateLimit } from "@/lib/security";
 import { ok, fail, readJson, requireDriver, num, validLatLng, deviceTime } from "@/lib/driver-api";
 
@@ -82,5 +83,37 @@ export async function POST(request: Request) {
     }
   }
 
+  if (jobId && rows.size > 0) await autoArrive(jobId, [...rows.values()]);
+
   return ok({ accepted });
+}
+
+/**
+ * Marks drop/pickup points as "arrived" when the truck's GPS enters their radius,
+ * so arrival times (and delays) are known even if the driver forgets to tap.
+ * Never fails the upload.
+ */
+async function autoArrive(jobId: string, points: { lat: number; lng: number; accuracy: number | null; timestamp: bigint }[]) {
+  try {
+    const job = await prisma.job.findUnique({ where: { id: jobId }, select: { status: true } });
+    if (!job || !["started", "arrived"].includes(job.status)) return;
+    const stops = await prisma.jobStop.findMany({
+      where: { jobId, status: "waiting", lat: { not: null }, lng: { not: null } },
+    });
+    if (stops.length === 0) return;
+    const good = points
+      .filter((p) => p.accuracy === null || p.accuracy <= 100)
+      .sort((a, b) => Number(a.timestamp - b.timestamp));
+    for (const st of stops) {
+      const hit = good.find((p) => distanceM(p.lat, p.lng, st.lat!, st.lng!) <= st.radiusM);
+      if (hit) {
+        await prisma.jobStop.updateMany({
+          where: { id: st.id, status: "waiting" },
+          data: { status: "arrived", arrivedAt: new Date(Number(hit.timestamp)) },
+        });
+      }
+    }
+  } catch (e) {
+    console.error("[driver/locations] auto-arrive failed:", e);
+  }
 }
