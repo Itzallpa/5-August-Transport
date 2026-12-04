@@ -49,7 +49,7 @@ function parseYmd(v: string | undefined | null): Date | null | "invalid" {
 export async function listDriversAction(): Promise<Result<DriverRow[]>> {
   const denied = await guard();
   if (denied) return denied;
-  const rows = await prisma.driver.findMany({ orderBy: { code: "asc" } });
+  const rows = await prisma.driver.findMany({ where: { deletedAt: null }, orderBy: { code: "asc" } });
   return {
     success: true,
     data: rows.map((d) => ({
@@ -167,20 +167,38 @@ export async function setDriverActiveAction(driverId: string, isActive: boolean)
 }
 
 /** Changing the password also invalidates every token the driver's phones hold. */
-/** Delete a driver account. Only when it has no jobs; otherwise disable it so job history stays intact. */
-export async function deleteDriverAction(driverId: string): Promise<Result> {
+/**
+ * Delete a driver account. Without jobs it is removed for real. With jobs it needs force=true:
+ * the account is hidden and locked (login code / phone freed for reuse) but past jobs keep the driver's name.
+ */
+export async function deleteDriverAction(driverId: string, force = false): Promise<Result<{ deleted: boolean; jobs: number }>> {
   const denied = await guard();
   if (denied) return denied;
+  const driver = await prisma.driver.findUnique({ where: { id: driverId } });
+  if (!driver || driver.deletedAt) return { success: true, data: { deleted: true, jobs: 0 } };
   const jobs = await prisma.job.count({ where: { driverId } });
-  if (jobs > 0) {
-    return { success: false, error: `คนขับคนนี้มีประวัติงาน ${jobs} งาน ลบไม่ได้เพื่อเก็บข้อมูลไว้ ให้ใช้ "ปิดใช้" แทน` };
+  if (jobs === 0) {
+    const seals = await prisma.jobSeal.count({ where: { driverId } });
+    if (seals === 0) {
+      await prisma.driver.delete({ where: { id: driverId } });
+      return { success: true, data: { deleted: true, jobs: 0 } };
+    }
   }
-  try {
-    await prisma.driver.delete({ where: { id: driverId } });
-    return { success: true, data: undefined };
-  } catch {
-    return { success: false, error: "ลบไม่สำเร็จ (มีข้อมูลที่ผูกอยู่) ให้ใช้ \"ปิดใช้\" แทน" };
-  }
+  if (!force) return { success: true, data: { deleted: false, jobs } };
+  const tag = `~DEL${Date.now().toString(36).toUpperCase()}`;
+  await prisma.driver.update({
+    where: { id: driverId },
+    data: {
+      deletedAt: new Date(),
+      isActive: false,
+      code: driver.code + tag,
+      phone: driver.phone + tag,
+      passwordHash: "!deleted",
+      pushToken: null,
+      deviceId: null,
+    },
+  });
+  return { success: true, data: { deleted: true, jobs } };
 }
 
 export async function resetDriverPasswordAction(driverId: string, password: string): Promise<Result> {

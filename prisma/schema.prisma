@@ -183,6 +183,7 @@ model Driver {
   pushToken    String? // FCM registration token of the driver's phone (for new-job notifications)
   pushTokenAt  DateTime?
   isActive     Boolean          @default(true)
+  deletedAt    DateTime? // deleted by admin while it had jobs: hidden everywhere, login blocked, job history kept
   lastLoginAt  DateTime?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt

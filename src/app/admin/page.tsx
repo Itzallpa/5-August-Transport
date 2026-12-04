@@ -3000,15 +3000,30 @@ function AdminPortalContent() {
                                 const ok = await Swal.fire({
                                   icon: "warning",
                                   title: `ลบบัญชี ${d.code}?`,
-                                  text: `${d.name} จะเข้าแอปไม่ได้อีก (ลบได้เฉพาะคนขับที่ยังไม่มีงาน)`,
+                                  text: `${d.name} จะเข้าแอปไม่ได้อีก`,
                                   showCancelButton: true,
                                   confirmButtonColor: "#D32F2F",
                                   confirmButtonText: "ลบ",
                                   cancelButtonText: "ยกเลิก",
                                 });
                                 if (!ok.isConfirmed) return;
-                                const res = await deleteDriverAction(d.id);
-                                if (!res.success) return Swal.fire({ icon: "error", title: "ลบไม่ได้", text: res.error, confirmButtonColor: "#D32F2F" });
+                                let res = await deleteDriverAction(d.id);
+                                if (res.success && !res.data.deleted) {
+                                  const sure = await Swal.fire({
+                                    icon: "warning",
+                                    title: `${d.code} มีประวัติงาน ${res.data.jobs} งาน`,
+                                    html: "ยืนยันลบบัญชีนี้แน่นอน?<br/><span style='font-size:13px;color:#78716c'>คนขับจะเข้าแอปไม่ได้และหายจากทุกรายการ<br/>งานเก่ายังเก็บไว้พร้อมชื่อคนขับ (ดูย้อนหลังได้)</span>",
+                                    showCancelButton: true,
+                                    focusCancel: true,
+                                    confirmButtonColor: "#B91C1C",
+                                    confirmButtonText: "ยืนยันลบแน่นอน",
+                                    cancelButtonText: "ยกเลิก",
+                                  });
+                                  if (!sure.isConfirmed) return;
+                                  res = await deleteDriverAction(d.id, true);
+                                }
+                                if (!res.success) return Swal.fire({ icon: "error", title: "ลบไม่สำเร็จ", text: res.error, confirmButtonColor: "#D32F2F" });
+                                Swal.fire({ icon: "success", title: `ลบ ${d.code} แล้ว`, timer: 1500, showConfirmButton: false });
                                 await loadDriverAccounts();
                                 setDriverOpsKey((k) => k + 1);
                               }}
