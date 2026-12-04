@@ -1,6 +1,12 @@
 "use client";
 
 import Swal from "sweetalert2";
+import {
+  createDriverAction,
+  listDriversAction,
+  setDriverActiveAction,
+  type DriverRow,
+} from "@/app/actions/driver-ops-actions";
 
 import { useState, useEffect, useTransition, useRef } from "react";
 import Link from "next/link";
@@ -259,6 +265,20 @@ function AdminPortalContent() {
   const [newUsername, setNewUsername] = useState<string>("" );
   const [newUserPassword, setNewUserPassword] = useState<string>("");
   const [newUserRole, setNewUserRole] = useState<string>("ADMIN");
+  // บัญชีคนขับ (ใช้แอป 5 August Driver) สร้างจากหน้าเดียวกับผู้ใช้ แล้วไปโผล่ในแท็บ "งานคนขับ / GPS"
+  const [newDriver, setNewDriver] = useState({ name: "", phone: "", plateNumber: "", vehicleType: "" });
+  const [driverAccounts, setDriverAccounts] = useState<DriverRow[]>([]);
+  const [driverOpsKey, setDriverOpsKey] = useState(0);
+  const isDriverRole = newUserRole === "DRIVER";
+  const loadDriverAccounts = () =>
+    listDriversAction().then((r) => { if (r.success) setDriverAccounts(r.data); }).catch(() => {});
+  const openNewUser = (role: string) => {
+    setNewUsername("");
+    setNewUserPassword("");
+    setNewUserRole(role);
+    setNewDriver({ name: "", phone: "", plateNumber: "", vehicleType: "" });
+    setIsNewUserModalOpen(true);
+  };
   const [isCreatingUser, setIsCreatingUser] = useState<boolean>(false);
 
   // Reset Other User Password State (Admin override)
@@ -956,6 +976,11 @@ function AdminPortalContent() {
     });
   };
 
+  useEffect(() => {
+    if (activeTab === "users") loadDriverAccounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
   // User Management Handlers
   const handleCreateAdminUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -989,7 +1014,37 @@ function AdminPortalContent() {
       return;
     }
 
+    if (isDriverRole && (!newDriver.name.trim() || !newDriver.phone.trim())) {
+      Swal.fire({ icon: "warning", title: "กรุณากรอกชื่อและเบอร์โทรคนขับ", confirmButtonColor: "#D32F2F" });
+      return;
+    }
+
     setIsCreatingUser(true);
+    if (isDriverRole) {
+      try {
+        const code = newUsername.trim().toUpperCase();
+        const r = await createDriverAction({ code, password: newUserPassword, ...newDriver });
+        if (!r.success) {
+          Swal.fire({ icon: "error", title: "เพิ่มคนขับไม่สำเร็จ", text: r.error, confirmButtonColor: "#D32F2F" });
+          return;
+        }
+        await loadDriverAccounts();
+        Swal.fire({
+          icon: "success",
+          title: "สร้างบัญชีคนขับแล้ว",
+          html: `เข้าแอป 5 August Driver ด้วยรหัส <b>${code}</b> หรือเบอร์โทร<br/>และรหัสผ่านที่ตั้งไว้<br/><br/>มอบหมายงานได้ที่แท็บ "งานคนขับ / GPS"`,
+          confirmButtonColor: "#D32F2F",
+        });
+        setIsNewUserModalOpen(false);
+        setNewUsername("");
+        setNewUserPassword("");
+        setNewUserRole("ADMIN");
+        setDriverOpsKey((k) => k + 1);
+      } finally {
+        setIsCreatingUser(false);
+      }
+      return;
+    }
     try {
       const res = await createAdminUserAction(newUsername, newUserPassword, newUserRole);
       if (res.success) {
@@ -1534,12 +1589,7 @@ function AdminPortalContent() {
 
           {activeTab === "users" && (
             <button
-              onClick={() => {
-                setNewUsername("");
-                setNewUserPassword("");
-                setNewUserRole("ADMIN");
-                setIsNewUserModalOpen(true);
-              }}
+              onClick={() => openNewUser("ADMIN")}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-[#D32F2F] hover:bg-red-700 text-white font-medium text-xs sm:text-sm transition-colors"
             >
               <UserPlus className="w-4 h-4" />
@@ -2698,7 +2748,7 @@ function AdminPortalContent() {
         )}
 
         {/* TAB: DRIVER APP — jobs, GPS, seals */}
-        {activeTab === "driverOps" && <DriverOpsPanel />}
+        {activeTab === "driverOps" && <DriverOpsPanel key={driverOpsKey} onAddDriver={() => openNewUser("DRIVER")} />}
 
         {/* TAB 6: USER MANAGEMENT (ADMIN USERS) */}
         {activeTab === "users" && (
@@ -2719,12 +2769,7 @@ function AdminPortalContent() {
                 </div>
               </div>
               <button
-                onClick={() => {
-                  setNewUsername("");
-                  setNewUserPassword("");
-                  setNewUserRole("ADMIN");
-                  setIsNewUserModalOpen(true);
-                }}
+                onClick={() => openNewUser("ADMIN")}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#D32F2F] hover:bg-red-700 text-white font-medium text-xs sm:text-sm transition-colors shrink-0"
               >
                 <UserPlus className="w-4 h-4" />
@@ -2855,6 +2900,76 @@ function AdminPortalContent() {
                           </tr>
                         );
                       })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Driver accounts (driver app logins) */}
+            <div className="rounded-md bg-white border border-stone-200 overflow-hidden">
+              <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-stone-200">
+                <div>
+                  <h4 className="font-medium text-stone-900 flex items-center gap-2">
+                    <Truck className="w-4 h-4 text-[#D32F2F]" /> บัญชีคนขับ (แอป 5 August Driver) ({driverAccounts.filter((d) => d.isActive).length})
+                  </h4>
+                  <p className="text-xs text-stone-500 mt-0.5">สร้างด้วยปุ่มเพิ่มผู้ใช้ เลือกสิทธิ์ DRIVER แล้วคนขับจะไปอยู่ในแท็บ &quot;งานคนขับ / GPS&quot; พร้อมรับงานทันที</p>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => openNewUser("DRIVER")} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-stone-300 text-stone-700 hover:bg-stone-50 text-xs sm:text-sm font-medium">
+                    <UserPlus className="w-4 h-4" /> เพิ่มคนขับ
+                  </button>
+                  <button onClick={() => setActiveTab("driverOps")} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-[#D32F2F] hover:bg-red-700 text-white text-xs sm:text-sm font-medium">
+                    <MapPin className="w-4 h-4" /> ไปที่งานคนขับ
+                  </button>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm text-stone-700">
+                  <thead className="bg-stone-50 text-stone-700 text-xs font-medium border-b border-stone-200">
+                    <tr>
+                      <th className="px-6 py-3">รหัส (Login)</th>
+                      <th className="px-6 py-3">ชื่อ</th>
+                      <th className="px-6 py-3">เบอร์โทร</th>
+                      <th className="px-6 py-3">ทะเบียนรถ</th>
+                      <th className="px-6 py-3">เข้าแอปล่าสุด</th>
+                      <th className="px-6 py-3 text-right">สถานะ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {driverAccounts.length === 0 ? (
+                      <tr><td colSpan={6} className="px-6 py-8 text-center text-stone-400">ยังไม่มีบัญชีคนขับ</td></tr>
+                    ) : (
+                      driverAccounts.map((d) => (
+                        <tr key={d.id} className={d.isActive ? "" : "opacity-50"}>
+                          <td className="px-6 py-3 font-mono font-medium text-stone-900">{d.code}</td>
+                          <td className="px-6 py-3">{d.name}</td>
+                          <td className="px-6 py-3">{d.phone}</td>
+                          <td className="px-6 py-3">{d.plateNumber || "-"}</td>
+                          <td className="px-6 py-3 text-xs text-stone-500">{d.lastLoginAt ? new Date(d.lastLoginAt).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "ยังไม่เคย"}</td>
+                          <td className="px-6 py-3 text-right">
+                            <button
+                              onClick={async () => {
+                                const ok = await Swal.fire({
+                                  title: d.isActive ? `ปิดใช้บัญชี ${d.code}?` : `เปิดใช้บัญชี ${d.code}?`,
+                                  text: d.isActive ? "คนขับจะเข้าแอปไม่ได้ ประวัติงานยังเก็บไว้ครบ" : undefined,
+                                  showCancelButton: true,
+                                  confirmButtonColor: "#D32F2F",
+                                  confirmButtonText: "ยืนยัน",
+                                  cancelButtonText: "ยกเลิก",
+                                });
+                                if (!ok.isConfirmed) return;
+                                await setDriverActiveAction(d.id, !d.isActive);
+                                loadDriverAccounts();
+                                setDriverOpsKey((k) => k + 1);
+                              }}
+                              className={`px-2.5 py-1 rounded-md text-xs font-medium border ${d.isActive ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-stone-300 bg-stone-100 text-stone-600"}`}
+                            >
+                              {d.isActive ? "ใช้งาน" : "ปิดใช้"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))
                     )}
                   </tbody>
                 </table>
@@ -3708,7 +3823,7 @@ function AdminPortalContent() {
                     เพิ่มผู้ใช้งานใหม่ (Create User)
                   </h3>
                   <p className="text-xs text-stone-500">
-                    กำหนดบัญชีเพื่อเข้าใช้งานระบบ Admin
+                    {isDriverRole ? "บัญชีเข้าแอปคนขับ 5 August Driver" : "กำหนดบัญชีเพื่อเข้าใช้งานระบบ Admin"}
                   </p>
                 </div>
               </div>
@@ -3723,17 +3838,17 @@ function AdminPortalContent() {
             <form onSubmit={handleCreateAdminUser} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-stone-700">
-                  ชื่อผู้ใช้ (Username) *
+                  {isDriverRole ? "รหัสคนขับ (ใช้ Login แอป) *" : "ชื่อผู้ใช้ (Username) *"}
                 </label>
                 <input
                   type="text"
                   required
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="เช่น admin2, officer1"
+                  placeholder={isDriverRole ? "เช่น D0012" : "เช่น admin2, officer1"}
                   className="w-full px-3.5 py-2.5 rounded-md bg-stone-50 border border-stone-300 text-stone-900 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-[#D32F2F] font-medium"
                 />
-                <p className="text-[11px] text-stone-400">อย่างน้อย 3 ตัวอักษร (ภาษาอังกฤษหรือตัวเลข)</p>
+                <p className="text-[11px] text-stone-400">{isDriverRole ? "A-Z, 0-9 คนขับเข้าแอปด้วยรหัสนี้หรือเบอร์โทรก็ได้" : "อย่างน้อย 3 ตัวอักษร (ภาษาอังกฤษหรือตัวเลข)"}</p>
               </div>
 
               <div className="space-y-1.5">
@@ -3763,8 +3878,33 @@ function AdminPortalContent() {
                   <option value="ADMIN">ADMIN (ผู้ดูแลระบบ - จัดการข้อมูลและใบสมัคร)</option>
                   <option value="SUPERADMIN">SUPERADMIN (ผู้ดูแลระบบระดับสูง - สิทธิ์เต็ม)</option>
                   <option value="STAFF">STAFF (เจ้าหน้าที่ฝ่ายปฏิบัติการ)</option>
+                  <option value="DRIVER">DRIVER (คนขับรถ - ใช้แอป 5 August Driver)</option>
                 </select>
               </div>
+
+              {isDriverRole && (
+                <div className="grid grid-cols-2 gap-3 p-3 rounded-md bg-stone-50 border border-stone-200">
+                  {([
+                    ["name", "ชื่อ-นามสกุล *", "สมชาย ใจดี"],
+                    ["phone", "เบอร์โทร *", "08xxxxxxxx"],
+                    ["plateNumber", "ทะเบียนรถ", "70-1234 ชลบุรี"],
+                    ["vehicleType", "ประเภทรถ", "6 ล้อ"],
+                  ] as const).map(([k, label, ph]) => (
+                    <label key={k} className="space-y-1 text-xs font-medium text-stone-700">
+                      <span>{label}</span>
+                      <input
+                        value={newDriver[k]}
+                        required={k === "name" || k === "phone"}
+                        inputMode={k === "phone" ? "tel" : undefined}
+                        onChange={(e) => setNewDriver((v) => ({ ...v, [k]: e.target.value }))}
+                        placeholder={ph}
+                        className="w-full px-3 py-2 rounded-md bg-white border border-stone-300 text-stone-900 text-xs sm:text-sm focus:outline-none focus:border-[#D32F2F] font-normal"
+                      />
+                    </label>
+                  ))}
+                  <p className="col-span-2 text-[11px] text-stone-500">บัญชีนี้เข้าได้เฉพาะแอปคนขับ ไม่สามารถเข้าหน้า Admin</p>
+                </div>
+              )}
 
               <div className="flex gap-2.5 pt-3">
                 <button

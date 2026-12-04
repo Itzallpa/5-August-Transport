@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Plus, MapPin, Truck, User, Ban, CheckCircle2, KeyRound, Route, XCircle, Loader2, Pencil, ArrowUp, ArrowDown, Trash2 } from "lucide-react";
 import {
   listDriversAction,
-  createDriverAction,
   setDriverActiveAction,
   updateDriverProfileAction,
   resetDriverPasswordAction,
@@ -78,7 +77,8 @@ const input = "w-full px-3 py-2 rounded-md border border-stone-300 text-sm focus
 const card = "p-5 rounded-md bg-white border border-stone-200";
 const btn = "inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors";
 
-export default function DriverOpsPanel() {
+/** onAddDriver: เปิดหน้าต่าง "เพิ่มผู้ใช้" ด้วยสิทธิ์ DRIVER (สร้างบัญชีคนขับที่เดียว ใน จัดการผู้ใช้งาน) */
+export default function DriverOpsPanel({ onAddDriver }: { onAddDriver?: () => void }) {
   const [drivers, setDrivers] = useState<DriverRow[]>([]);
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [positions, setPositions] = useState<PositionRow[]>([]);
@@ -88,7 +88,6 @@ export default function DriverOpsPanel() {
   const [places, setPlaces] = useState<PlaceRow[]>([]);
   const [tripId, setTripId] = useState<string | null>(null);
   const [stops, setStops] = useState<StopInput[]>(emptyStops);
-  const [showDriverForm, setShowDriverForm] = useState(false);
   const [showJobForm, setShowJobForm] = useState(false);
   const [selectedDriver, setSelectedDriver] = useState<string | null>(null);
   const [editDriver, setEditDriver] = useState<DriverRow | null>(null);
@@ -132,23 +131,6 @@ export default function DriverOpsPanel() {
       [n[i], n[i + d]] = [n[i + d], n[i]];
       return n;
     });
-
-  async function submitDriver(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const r = await createDriverAction({
-      code: String(f.get("code")),
-      name: String(f.get("name")),
-      phone: String(f.get("phone")),
-      password: String(f.get("password")),
-      plateNumber: String(f.get("plateNumber")),
-      vehicleType: String(f.get("vehicleType")),
-    });
-    if (!r.success) return Swal.fire("เพิ่มคนขับไม่สำเร็จ", r.error, "error");
-    setShowDriverForm(false);
-    Swal.fire({ icon: "success", title: "เพิ่มคนขับแล้ว", timer: 1400, showConfirmButton: false });
-    refresh();
-  }
 
   async function submitJob(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -239,7 +221,7 @@ export default function DriverOpsPanel() {
           <p className="text-xs sm:text-sm text-stone-500 mt-0.5">มอบหมายงาน ดูตำแหน่งล่าสุดของรถ เส้นทางย้อนหลัง และรูปซีลต้นทาง/ปลายทาง</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button onClick={() => setShowDriverForm((v) => !v)} className={`${btn} border border-stone-300 text-stone-700 hover:bg-stone-50`}>
+          <button onClick={onAddDriver} className={`${btn} border border-stone-300 text-stone-700 hover:bg-stone-50`}>
             <User className="w-4 h-4" /> เพิ่มคนขับ
           </button>
           <button onClick={() => setShowJobForm((v) => !v)} className={`${btn} bg-[#D32F2F] hover:bg-red-700 text-white`}>
@@ -250,22 +232,6 @@ export default function DriverOpsPanel() {
           </button>
         </div>
       </div>
-
-      {showDriverForm && (
-        <form onSubmit={submitDriver} className={`${card} grid grid-cols-1 md:grid-cols-3 gap-3`}>
-          <h4 className="md:col-span-3 font-medium text-stone-900">เพิ่มบัญชีคนขับ</h4>
-          <input name="code" required placeholder="รหัสคนขับ เช่น D0012" className={input} />
-          <input name="name" required placeholder="ชื่อ-นามสกุล" className={input} />
-          <input name="phone" required placeholder="เบอร์โทร 08xxxxxxxx" className={input} />
-          <input name="password" required type="password" minLength={8} placeholder="รหัสผ่าน (อย่างน้อย 8 ตัว)" className={input} autoComplete="new-password" />
-          <input name="plateNumber" placeholder="ทะเบียนรถ เช่น 70-1234 ชลบุรี" className={input} />
-          <input name="vehicleType" placeholder="ประเภทรถ เช่น 6 ล้อ" className={input} />
-          <div className="md:col-span-3 flex justify-end gap-2">
-            <button type="button" onClick={() => setShowDriverForm(false)} className={`${btn} text-stone-600 hover:bg-stone-50`}>ยกเลิก</button>
-            <button type="submit" className={`${btn} bg-emerald-600 hover:bg-emerald-700 text-white`}>บันทึกคนขับ</button>
-          </div>
-        </form>
-      )}
 
       {showJobForm && (
         <form onSubmit={submitJob} className={`${card} grid grid-cols-1 md:grid-cols-3 gap-3`}>
