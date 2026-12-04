@@ -180,6 +180,8 @@ model Driver {
   licenseExpiry    DateTime? // date only
   emergencyContact String?
   deviceId     String? // last device that logged in
+  pushToken    String? // FCM registration token of the driver's phone (for new-job notifications)
+  pushTokenAt  DateTime?
   isActive     Boolean          @default(true)
   lastLoginAt  DateTime?
   createdAt    DateTime         @default(now())

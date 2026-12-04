@@ -3,6 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdminAuth, hashPassword, passwordPolicyError } from "@/lib/security";
+import { notifyDriverNewJob } from "@/lib/push";
 
 // Admin side of the driver app: driver accounts, jobs, live positions, route history, seals.
 
@@ -302,7 +303,7 @@ export async function createJobAction(input: {
   for (let attempt = 0; attempt < 3; attempt++) {
     const jobNo = await nextJobNo();
     try {
-      await prisma.job.create({
+      const job = await prisma.job.create({
         data: {
           jobNo,
           driverId: driver.id,
@@ -314,6 +315,8 @@ export async function createJobAction(input: {
           note: input.note?.trim() || null,
         },
       });
+      // Pop a notification on the driver's phone. Never blocks or fails job creation.
+      await notifyDriverNewJob(driver, job);
       return { success: true, data: { jobNo } };
     } catch (e) {
       if (!uniqueError(e, "dup")) return { success: false, error: "บันทึกงานไม่สำเร็จ" };
